@@ -866,6 +866,9 @@ data RTypeBV b v c tv r
     --
     --   The scope of @v@ is the entire type application and @e@.
     --
+    -- Invariant: the types in the predicates of @rt_pargs@ must match the types
+    -- of the predicates that @rt_tycon@ expects when applied to @rt_args@.
+    --
   | RApp  {
       rt_tycon  :: !c
     , rt_args   :: ![RTypeBV b v c tv r]
