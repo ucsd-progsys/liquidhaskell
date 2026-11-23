@@ -155,7 +155,7 @@ defConfig = Config
   , typeclass                     = False
   , checkRefinements              = False
   , auxInline                     = False
-  , rwTerminationCheck            = False
+  , rwNoTerminationCheck          = False
   , skipModule                    = False
   , fuel                          = Nothing
   , environmentReduction          = False
@@ -339,8 +339,8 @@ lhOptions =
       ("Beta-reduce applications of methods to dictionaries in Core. Might help\n" ++
        "termination checks of functions that use methods."
       )
-  , opt [] ["rw-termination-check"] (NoArg $ fm $ \c -> c { rwTerminationCheck = True })
-      ("Enable the rewrite divergence checker. Can speed up verification if rewriting\n" ++
+  , opt [] ["rw-no-termination-check"] (NoArg $ fm $ \c -> c { rwNoTerminationCheck = True })
+      ("Disable the rewrite divergence checker. Can speed up verification if rewriting\n" ++
        "terminates, but can also cause divergence."
       )
   , opt [] ["skip-module"] (NoArg $ fm $ \c -> c { skipModule = True })
