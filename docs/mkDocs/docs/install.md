@@ -54,7 +54,7 @@ codebase.
 
 ### Liquid Dependencies
 
-If you project depends on some well known library package `foo` (e.g. `base` or `vector`), then it's likely that the LiquidHaskell developers have written some specs for it. For boot libraries, that is those comming with the compiler, they are provided without further configuration. For other libraries like `vector`, a package like `liquid-vector` needs to be added to your `build-depends`.
+If you project depends on some well known library package `foo` (e.g. `base` or `vector`), then it's likely that the LiquidHaskell developers have written some specs for it. For boot libraries, that is those coming with the compiler, they are provided without further configuration. For other libraries like `vector`, a package like `liquid-vector` needs to be added to your `build-depends`.
 
 In order to see what specs are used for boot libraries, you can check the
 modules in [src](https://github.com/ucsd-progsys/liquidhaskell/tree/develop/src).
