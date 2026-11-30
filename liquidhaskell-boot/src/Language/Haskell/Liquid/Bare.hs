@@ -340,12 +340,24 @@ makeGhcSpec0 stratNames cfg ghcTyLookupEnv tcg instEnvs lenv localVars src lmap 
         Left msg -> panic Nothing (F.showpp msg)
         Right e -> e
     elaborateSig si auxsig = do
+      logger0 <- Ghc.getLogger
       tySigs <-
         forM (gsTySigs si) $ \(x, t) ->
           if GM.isFromGHCReal x then
             pure (x, t)
-          else do t' <- traverse (elaborateSpecType coreToLg simplifier) t
-                  pure (x, t')
+          else do
+            -- Elaboration is best-effort: predicates that cannot be given a
+            -- Haskell equivalent keep their (unelaborated) shape.
+            r <- TcMonad.tryTc $ IOEnv.tryAllM $ TcMonad.discardWarnings $ TcMonad.discardConstraints $
+                   traverse (elaborateSpecType coreToLg simplifier) t
+            case r of
+              (Just (Right t'), _) -> pure (x, t')
+              _                    -> do
+                Ghc.liftIO $ printWarning logger0 $ mkWarning
+                  (GM.sourcePos2SrcSpan (F.loc t) (F.locE t))
+                  (text $ "Cannot elaborate the specification of " ++ F.showpp x ++
+                    ": not every predicate has a Haskell equivalent.")
+                pure (x, t)
       -- things like len breaks the code
       -- asmsigs should be elaborated only if they are from the current module
       -- asmSigs <- forM (gsAsmSigs si) $ \(x, t) -> do

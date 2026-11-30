@@ -27,6 +27,8 @@ import qualified Language.Haskell.Liquid.GHC.Misc
                                                as GM
 import qualified Liquid.GHC.API
                                                as Ghc
+import qualified GHC.Tc.Utils.Monad            as TcMonad
+import qualified GHC.Data.IOEnv                as IOEnv
 import qualified Language.Haskell.Liquid.Misc  as Misc
 import           Language.Haskell.Liquid.Types.DataDecl
 import           Language.Haskell.Liquid.Types.Errors
@@ -183,8 +185,15 @@ elaborateClassDcp
   -> DataConP
   -> Ghc.TcRn (DataConP, DataConP)
 elaborateClassDcp coreToLg simplifier dcp = do
+  -- Elaborating a method type is best-effort as well: a refinement that has no
+  -- Haskell equivalent is kept as it is.
   t' <- flip (zipWith addCoherenceOblig) prefts
-    <$> forM fts (elaborateSpecType coreToLg simplifier)
+    <$> forM fts (\ft -> do
+          r <- TcMonad.tryTc $ IOEnv.tryAllM $ TcMonad.discardWarnings $ TcMonad.discardConstraints $
+                 elaborateSpecType coreToLg simplifier ft
+          case r of
+            (Just (Right ft'), _) -> pure ft'
+            _                     -> pure ft)
   let ts' = elaborateMethod (F.symbol dc) (S.fromList $ map lhNameToResolvedSymbol xs) <$> t'
   pure
     ( dcp { dcpTyArgs = zip xs (stripPred <$> ts') }

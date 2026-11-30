@@ -35,6 +35,8 @@ import qualified Data.List                     as L
 import qualified Data.HashMap.Strict           as M
 import qualified Data.HashSet                  as S
 import           Control.Monad.Free
+import qualified GHC.Tc.Utils.Monad            as TcMonad
+import qualified GHC.Data.IOEnv                as IOEnv
 
 import           Data.Char                      ( isUpper )
 import           GHC.Types.Name.Occurrence
@@ -467,15 +469,37 @@ elaborateSpecType' collect partialTp coreToLogic simplify t =
     if isTrivial' reft
       then trivial
       else do
+        r <- tryElaborate
+        case r of
+          Just a  -> pure a
+          -- Elaboration rewrites the predicate into a Haskell expression, which
+          -- requires every symbol of the predicate to have a Haskell
+          -- counterpart.  A predicate over a 'measure', an uninterpreted logic
+          -- function, or a symbol of a spec module that is not imported (such
+          -- as the 'PtrV' alias of @GHC.Ptr_LHAssumptions@) has none, so keep
+          -- such predicates as they are -- just as when @--typeclass@ is off --
+          -- and let the rest of the signature be elaborated as usual.
+          Nothing -> nonTrivialCont [] e
+   where
+    querySpecType =
+      plugType (rFun' (classRFInfo True) vv vvTy boolType) partialTp :: SpecType
+
+    (origBinders, origTyBinders) = F.notracepp "collectSpecTypeBinders"
+      $ collectSpecTypeBinders querySpecType
+
+    -- | Elaborate the predicate, returning 'Nothing' if that fails for any
+    -- reason.  The typechecker state is rolled back, including the errors the
+    -- renamer reported, so that a failure here is not reported as a GHC error.
+    tryElaborate = do
+      (r, _) <- TcMonad.tryTc $ IOEnv.tryAllM $ TcMonad.discardWarnings
+                                            $ TcMonad.discardConstraints
+                                            $ elaborate
+      pure $ case r of
+        Just (Right a) -> Just a
+        _              -> Nothing
+
+    elaborate = do
         let
-          querySpecType =
-            plugType (rFun' (classRFInfo True) vv vvTy boolType) partialTp :: SpecType
-
-          (origBinders, origTyBinders) = F.notracepp "collectSpecTypeBinders"
-            $ collectSpecTypeBinders querySpecType
-
-
-
           hsExpr =
             buildHsExpr (fixExprToHsExpr (S.fromList origBinders) e)
                         querySpecType :: LHsExpr GhcPs
