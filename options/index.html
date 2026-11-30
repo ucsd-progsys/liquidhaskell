@@ -2388,7 +2388,7 @@
 </code></pre>
 </li>
 </ol>
-<p>The options are descibed below (and by the legacy executable: <code>liquid --help</code>)</p>
+<p>The options are described below (and by the legacy executable: <code>liquid --help</code>)</p>
 <h2 id="theorem-proving">Theorem Proving<a class="headerlink" href="#theorem-proving" title="Permanent link">&para;</a></h2>
 <p><strong>Options:</strong> <code>reflection</code>, <code>ple</code>, <code>ple-local</code>, <code>extensionality</code>, <code>ple-with-undecided-guards</code>, <code>--dump-opaque-reflections</code>, <code>--etabeta</code>, <code>--dependantcase</code>, <code>--modern</code></p>
 <p><strong>Directives:</strong> <code>automatic-instances</code></p>
@@ -2513,7 +2513,7 @@ matching on indexed inductive dependent types using the <code>--dependantcase</c
 patternMatch :: Int -&gt; (Int -&gt; Int) -&gt; Term -&gt; Proof
 patternMatch _ _ MkId = trivial
 </code></pre>
-<p>From the pattern maching of <code>MkId</code>, Liquid Haskell can infer the
+<p>From the pattern matching of <code>MkId</code>, Liquid Haskell can infer the
 equality <code>f = id</code>. But this is not enough to allow PLE to unfold <code>f</code>
 in the goal <code>f x = x</code>. The <code>--dependantcase</code> flag unifies the
 arguments of indexed types like <code>f = id</code>. This equality induces a
@@ -2736,7 +2736,7 @@ bad (Very f) = f (Very f)
 worse :: ()
 worse = bad (Very bad)
 </code></pre>
-<p>Note that all positive occurrences are permited, unlike Coq that only allows the strictly positive ones
+<p>Note that all positive occurrences are permitted, unlike Coq that only allows the strictly positive ones
 (see: https://vilhelms.github.io/posts/why-must-inductive-types-be-strictly-positive/)</p>
 <h2 id="refined-data-constructors">Refined data constructors<a class="headerlink" href="#refined-data-constructors" title="Permanent link">&para;</a></h2>
 <p><strong>Options:</strong> <code>allow-unsafe-constructors</code>
@@ -2861,7 +2861,7 @@ instantiate type variables with <code>Int</code> (as seen in the example above).
 declarations and instances. Class methods can be used in refinements, and
 LiquidHaskell should be able to elaborate the dictionaries they need.</p>
 <p>Termination checks for functions and methods that use methods is experimental.
-Sometimes using <code>--aux-inline</code> migh help the termination checks.</p>
+Sometimes using <code>--aux-inline</code> might help the termination checks.</p>
 <p>The flag <code>--aux-inline</code> beta-reduces the applications in Core of the form
 <code>method_name dictionary other arguments</code>. The result looks like
 <code>$c_method_implementation other arguments</code>. The removal of the dictionary
