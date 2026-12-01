@@ -5,6 +5,8 @@
 -- interface files, even with `-O0`
 {-# OPTIONS_GHC -fobject-code -fno-omit-interface-pragmas #-}
 
+{-@ LIQUID "--allow-unsafe-constructors" @-}
+
 module ReflExt07B (leftMostEl, Tree(..)) where
 
 data Tree a where 

@@ -1,6 +1,7 @@
 {-# LANGUAGE GADTs            #-}
 {- LIQUID "--no-termination" @-}
 {-@ LIQUID "--reflection"    @-}
+{-@ LIQUID "--allow-unsafe-constructors" @-}
 {-@ LIQUID "--ple"            @-}
 
 

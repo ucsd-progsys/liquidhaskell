@@ -1,5 +1,6 @@
 {-@ LIQUID "--no-positivity-check" @-}
 {-@ LIQUID "--reflection" @-}
+{-@ LIQUID "--allow-unsafe-constructors" @-}
 {-@ LIQUID "--ple"        @-}
 
 {-# LANGUAGE GADTs #-}

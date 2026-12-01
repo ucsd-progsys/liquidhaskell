@@ -1,6 +1,7 @@
 {-# LANGUAGE GADTs #-}
 
 {-@ LIQUID "--reflection" @-}
+{-@ LIQUID "--allow-unsafe-constructors" @-}
 {-@ LIQUID "--ple"        @-}
 
 module IndPal00 where

@@ -1,6 +1,7 @@
 -- http://siek.blogspot.com/2013/05/type-safety-in-three-easy-lemmas.html 
 
 {-@ LIQUID "--reflection"     @-}
+{-@ LIQUID "--allow-unsafe-constructors" @-}
 {-@ LIQUID "--ple"            @-}
 {-@ LIQUID "--no-termination" @-}
 

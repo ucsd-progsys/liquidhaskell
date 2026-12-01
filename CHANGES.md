@@ -2,6 +2,11 @@
 
 ## Next
 
+- Reject refinements on the return type of data constructors given in
+  `data ... where` declarations unless `--allow-unsafe-constructors` is set, as
+  is already done for constructor signatures
+  [#2725](https://github.com/ucsd-progsys/liquidhaskell/issues/2725)
+
 ## 0.9.14.1.1 (2026-06-04)
 
 - Reject `ple` and `automatic-instances` annotations in modules that enable
