@@ -197,3 +197,33 @@ filterStream p (x :> xs)
 badCopredicate :: Stream a -> Bool
 badCopredicate (_ :> xs) =
   not (badCopredicate xs)
+
+--------------------------------------------------------------------------------
+-- 8. Reflected consumer over potentially infinite codata (slength)
+--
+-- Source:
+--   LiquidHaskell issue #2773, Facundo Dominguez's Nov 26, 2026 comment.
+--
+-- EXPECTED: ACCEPT `ones` (productive); REJECT reflection of `slength`.
+--
+-- `ones` is productive because each recursive call is guarded by `SCons`.
+-- `slength` traverses an arbitrary stream and diverges on infinite streams
+-- such as `ones`. It therefore cannot be reflected as a total logical
+-- function over this codata type.
+--
+-- DESIGN-LEVEL EXAMPLE: Uses proposed `codata` syntax and is not expected
+-- to be checked by current LH until codata support is implemented.
+--------------------------------------------------------------------------------
+-- {-@ codata StreamWithEmpty a @-}
+-- data StreamWithEmpty a
+--   = SEmpty
+--   | SCons a (StreamWithEmpty a)
+--
+-- {-@ reflect slength @-}
+-- slength :: StreamWithEmpty a -> Int
+-- slength SEmpty = 0
+-- slength (SCons _ xs) = 1 + slength xs
+--
+-- {-@ reflect ones @-}
+-- ones :: StreamWithEmpty Int
+-- ones = SCons 1 ones

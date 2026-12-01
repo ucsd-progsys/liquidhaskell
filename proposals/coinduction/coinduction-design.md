@@ -35,7 +35,9 @@ upPos n = upPos (n + 1)
 - **`copredicate P`** targets a reflected function returning `Bool`/`Prop` over codata. It marks a greatest-fixed-point (`ν`) property, such as stream bisimulation or an infinite-trace invariant. It is not a measure. The annotation is explicit: a function can accept codata and still be an ordinary terminating function, as with `take :: Nat -> Stream a -> [a]`, which terminates on `Nat`.
 - **`colemma thm`** targets a proof function returning `Proof` (`()`), with a postcondition asserting a copredicate. Recursive proof calls are interpreted through finite-prefix induction rather than ordinary structural induction on codata.
 
-Copredicate self-occurrences must be **positive** (monotone). For example, `&&` preserves positivity; negation and an occurrence on the left-hand side of an implication do not. Productivity checking applies to codata producers; copredicate checking concerns monotonicity, not constructor guardedness.
+Copredicate self-occurrences must be **positive** (monotone). Positivity is determined compositionally through the predicate expression: positive contexts preserve polarity, while negation and implication antecedents reverse it. Nested contexts must compose polarity correctly (e.g. double negation preserves positivity). Unsupported or opaque contexts must not be assumed positive.
+
+Productivity checking applies to codata producers; copredicate checking concerns monotonicity, independently of constructor guardedness or runtime termination.
 
 ## Codata and recursive-call checking
 
@@ -43,17 +45,19 @@ A codata declaration identifies potentially infinite data and removes inductive 
 
 - A base/terminating constructor is not required.
 - Inductive well-foundedness obligations such as generated decreasing `autolen` metrics do not apply to the codata type.
-- Recursive calls guarded by a constructor of the codata type are checked for productivity rather than required to decrease an ordinary termination metric.
+- Recursive calls guarded by a constructor of the codata type contribute to productivity rather than requiring an ordinary termination metric.
 
 This must **not** disable termination checking for an entire function. Recursive calls are checked according to how they make progress:
 
-- A recursive call beneath a codata constructor is guarded and can be justified by productivity.
-- An unguarded recursive call must still satisfy ordinary termination checking.
-- Mixed recursive/corecursive definitions must satisfy both checks on their respective calls.
+- A recursive call beneath a codata constructor is guarded only when the constructor can be exposed without evaluating that recursive call. Such calls contribute to the productivity obligation.
+- Recursive calls in strict fields do not establish constructor progress, since evaluating the field may require evaluating the recursive call before exposing the constructor.
+- An unguarded recursive call in a finite pre-constructor computation must satisfy ordinary well-founded termination checking. This ensures that the computation cannot postpone constructor production indefinitely.
+- An unguarded recursive path that can repeat indefinitely without exposing a constructor violates productivity, even if another branch produces codata.
+- Mixed recursive/corecursive definitions must satisfy both checks on their respective calls. Termination of an unguarded recursive segment does not establish productivity of subsequent guarded recursion, and guardedness does not waive termination obligations on other branches.
 
-`FivesUp` illustrates the mixed case. Calls that skip values until the next multiple of five are unguarded and decrease the metric `4 - ((n - 1) mod 5)`. Once a multiple of five is emitted under `SCons`, the recursive call is guarded. Both forms of progress must be checked.
+`FivesUp` illustrates the mixed case. Calls that skip values until the next multiple of five are unguarded and decrease the metric `4 - ((n - 1) mod 5)`. Once a multiple of five is emitted under `SCons`, the recursive call is guarded. Both termination of the unguarded segment and productivity of the guarded recursion must be established.
 
-Conversely, `filterStream` must be rejected: its `otherwise` branch recurses without producing a constructor, and it can skip forever on an input with no matching elements.
+Conversely, `filterStream` must be rejected: its `otherwise` branch can recurse without producing a constructor, and it can skip forever on an input with no matching elements. Its unguarded recursive path cannot be established as a finite pre-constructor computation.
 
 ## Producers, consumers, and reflection
 
@@ -69,6 +73,10 @@ ones = SCons 1 ones
 ```
 
 `slength ones` does not terminate. Reflecting both definitions would allow a refinement such as `{slength ones == 0}` to contain a non-terminating computation. Codata support must not admit such a computation into LiquidHaskell's total logic; a consumer must be known to terminate over its reflected input domain.
+
+A function consuming codata remains subject to ordinary termination checking unless its recursive calls are independently justified by a coinductive production rule. Productivity of the input does not imply termination of its consumer.
+
+A function may consume codata while producing codata. Its recursive calls must be classified individually: calls guarded by constructors of the output codata contribute to productivity, while unguarded recursive calls must be justified by termination on finite inputs or arguments. Such calls must not permit unbounded traversal of the input before producing the next output constructor.
 
 ## Coinduction through finite prefixes
 
@@ -115,5 +123,28 @@ Representative intended acceptances include productive generators and coinductiv
 
 The examples are a semantic baseline in existing LH syntax, and do not include the proposed ones yet. The next examples should include representative valid and invalid modules using the proposed annotations. In particular, invalid colemmas should show expected diagnostics. Those diagnostics should help users identify the mistake in their source proof even when the proof is desugared into generated helpers. Existing LiquidHaskell error-reporting conventions are the starting point; exact wording and implementation are not specified here.
 
-
 The initial proposal keeps the coinductive proof principle in the LiquidHaskell frontend by reducing it to well-founded induction on `k`, rather than adding coinduction to SMT reasoning.
+
+---
+
+## Diagnostic expectations
+
+Diagnostics should identify the failed verification obligation rather than assign a single checking mode to an entire function.
+
+| Diagnostic | Report when |
+|---|---|
+| `Termination Error` | An unguarded recursive call fails ordinary well-founded termination checking. This also applies to reflected consumers of codata. |
+| `Productivity Error` | A codata producer cannot establish constructor progress along potentially infinite recursive paths. |
+| `Copredicate Error` | A recursive occurrence is non-positive, preventing establishment of monotonicity. |
+| `Colemma Error` | A colemma has an invalid target or its finite-prefix proof obligation cannot be established. |
+
+These categories represent distinct obligations; they are not mutually exclusive at function level:
+
+- **Call-level classification:** Calls beneath codata constructors undergo productivity checking only when the constructor can be exposed without evaluating the recursive call. Unguarded calls retain ordinary termination checking where a finite pre-constructor computation is expected. Mixed definitions can require both.
+- **Mixed definitions:** A function may produce multiple diagnostic categories at different call sites. An unguarded recursive call that fails its termination obligation must not be accepted merely because another branch contains guarded recursion. Conversely, a valid termination metric for unguarded calls does not establish productivity of the definition.
+- **Termination vs. productivity:** A productive generator does not imply that consumers of its output terminate. Conversely, finite unguarded recursion may precede a guarded recursive call. An unguarded recursive path in a producer that can repeat indefinitely without exposing a constructor is a productivity failure. A termination failure should also be reported when the same call independently violates an ordinary well-founded termination obligation.
+- **Strict fields:** Recursive calls in strict codata fields do not count as guarded calls because evaluating the field may require evaluating the recursive call before exposing the constructor.
+- **Copredicate monotonicity:** This concerns logical positivity, independently of runtime termination or constructor guardedness. Positivity must be checked compositionally, including nested contexts. Unsupported or opaque contexts must not be assumed positive.
+- **Colemma validity:** Invalid targets and failed finite-prefix proof obligations are separate failure causes. Report which obligation failed. A colemma annotation does not waive termination, productivity, or copredicate obligations.
+- **Diagnostic multiplicity:** Multiple obligations may fail within one function, and each should be reported. Avoid duplicate diagnostics for the same underlying failure; suppress cascading errors caused solely by an already-rejected obligation.
+- **Diagnostic provenance:** Failures originating in generated prefix helpers should identify the originating colemma and source location where possible. Invalid targets should point to the annotation or signature; failed proof obligations should point to the corresponding source expression or recursive call. Generated helper names should not replace useful source-level diagnostics. Secondary errors caused solely by an already-rejected proof should be suppressed.

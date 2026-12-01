@@ -1,0 +1,127 @@
+FPinproposedSyntax.hs:73:30: error:
+    Termination Error
+FPinproposedSyntax.mapFusion
+No decreasing parameter
+
+    Recursive call operates on codata and cannot be
+    justified by structural termination.
+
+    Ordinary recursive proofs cannot use codata tails
+    as well-founded decreasing parameters.
+
+    Hint: Use `colemma` to establish this property
+    through finite-prefix induction.
+
+   |
+73 | mapFusion f g (SCons _ xs) = mapFusion f g xs
+   |                              ^^^^^^^^^^^^^^^^
+
+
+FPinproposedSyntax.hs:100:40: error:
+    Colemma Error
+FPinproposedSyntax.falseStream
+Invalid colemma target
+
+    The postcondition `{false}` is not a declared
+    copredicate.
+
+    A colemma must establish a valid copredicate
+    over codata.
+
+    |
+100 | {-@ colemma falseStream :: Stream a -> {false} @-}
+    |                                        ^^^^^^^
+
+
+FPinproposedSyntax.hs:158:38: error:
+    Termination Error
+FPinproposedSyntax.falseProp
+No decreasing parameter
+
+    Recursive call operates on the codata witness `p`.
+
+    Structural descent through a non-well-founded
+    codata witness cannot justify termination.
+
+    |
+158 | falseProp _ _ (EqRefl1 _ xs ys p) = falseProp xs ys p
+    |                                      ^^^^^^^^^^^^^^^^^
+
+
+FPinproposedSyntax.hs:190:18: error:
+    Termination Error
+FPinproposedSyntax.sameArgFalse
+No decreasing parameter
+
+    Recursive call uses the unchanged argument `x`.
+
+    The `reflect` annotation requires a total definition.
+    The recursive call does not establish termination.
+
+    |
+190 | sameArgFalse x = sameArgFalse x
+    |                  ^^^^^^^^^^^^^^
+
+
+FPinproposedSyntax.hs:210:17: error:
+    Productivity Error
+FPinproposedSyntax.filterStream
+Unguarded recursive call
+
+    The recursive call in the `otherwise` branch is not
+    guarded by a constructor of codata type `Stream`.
+
+    This branch can perform infinitely many recursive calls
+    without producing an output constructor.
+
+    Every potentially infinite recursive path must
+    establish constructor productivity.
+
+    |
+210 |   | otherwise = filterStream p xs
+    |                 ^^^^^^^^^^^^^^^^^
+
+
+FPinproposedSyntax.hs:227:8: error:
+    Copredicate Error
+FPinproposedSyntax.badCopredicate
+Non-monotone recursive occurrence
+
+    The recursive occurrence of `badCopredicate` appears
+    under Boolean negation.
+
+    Recursive occurrences in copredicates must appear
+    exclusively in positive positions.
+
+    |
+227 |   not (badCopredicate xs)
+    |        ^^^^^^^^^^^^^^^^^
+
+
+FPinproposedSyntax.hs:252:28: error:
+    Termination Error
+FPinproposedSyntax.slength
+No decreasing parameter
+
+    Recursive call operates on the tail of potentially
+    infinite codata `StreamWithEmpty`.
+
+    The function is not guaranteed to terminate for arbitrary
+    codata inputs.
+
+    Non-terminating functions cannot be reflected
+    as total logical functions.
+
+    |
+252 | slength (SConsE _ xs) = 1 + slength xs
+    |                            ^^^^^^^^^^
+
+
+Note:
+mapFusion' is rejected because it depends on the invalid
+colemma falseStream. No secondary diagnostic is emitted;
+the originating error is reported at falseStream.
+
+FivesUp is expected to be accepted. Its unguarded calls
+decrease the supplied termination metric, while calls
+beneath SCons are checked for productivity.
