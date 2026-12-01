@@ -1,13 +1,14 @@
 -- http://siek.blogspot.com/2013/05/type-safety-in-three-easy-lemmas.html 
 
 {-@ LIQUID "--reflection"     @-}
-{-@ LIQUID "--allow-unsafe-constructors" @-}
 {-@ LIQUID "--ple"            @-}
 {-@ LIQUID "--no-termination" @-}
 
 {-# LANGUAGE GADTs #-}
 
 module STLC0 where
+
+import Language.Haskell.Liquid.ProofCombinators ()
 
 type Var = String 
 
@@ -251,9 +252,6 @@ eval_safe (EBin o e1 e2) t (E_Bin _ _ _ et1 et2)
 --------------------------------------------------------------------------------
 -- | Boilerplate 
 --------------------------------------------------------------------------------
-
-{-@ measure prop :: a -> b           @-}
-{-@ type Prop E = {v:_ | prop v = E} @-}
 
 {-@ trivial :: {v:a | false} -> b @-}
 trivial :: a -> b

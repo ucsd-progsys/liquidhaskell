@@ -1,10 +1,11 @@
 {-# LANGUAGE GADTs #-}
 
 {-@ LIQUID "--reflection" @-}
-{-@ LIQUID "--allow-unsafe-constructors" @-}
 {-@ LIQUID "--ple"        @-}
 
 module IndPal00 where
+
+import Language.Haskell.Liquid.ProofCombinators ()
 
 --------------------------------------------------------------------------------
 -- | The Prop declaring the Palindrome predicate 
@@ -32,8 +33,5 @@ lemma_pal l d =
     xs    -> case d of 
              Pal0       -> error "" -- prop p = Pal xs && prop p = Pal [] 
              (Pals _ _) -> ()
-
-{-@ measure prop :: a -> b           @-}
-{-@ type Prop E = {v:_ | prop v = E} @-}
 
 
