@@ -14,7 +14,7 @@ import qualified Liquid.GHC.API as Ghc
 import           Liquid.GHC.API (Var, Id, TyCon)
 import qualified Language.Fixpoint.Types.Config as FC
 import qualified Language.Fixpoint.Types        as F
-import           Language.Fixpoint.Solver.Rewrite (unify)
+import           Language.Fixpoint.Solver.Rewrite (matchExpr)
 import           Language.Haskell.Liquid.Constraint.Types
 import qualified Language.Haskell.Liquid.Types.RefType as RT
 import           Language.Haskell.Liquid.Constraint.Qualifier
@@ -151,8 +151,8 @@ canRewrite freeVars' from to = noFreeSyms && doesNotDiverge
     fromSyms           = S.intersection freeVars' (F.syms from)
     toSyms             = S.intersection freeVars' (F.syms to)
     noFreeSyms         = S.null $ S.difference toSyms fromSyms
-    doesNotDiverge     = Mb.isNothing (unify (S.toList freeVars') from to)
-                      || Mb.isJust (unify (S.toList freeVars') to from)
+    doesNotDiverge     = Mb.isNothing (matchExpr (S.toList freeVars') from to)
+                      || Mb.isJust (matchExpr (S.toList freeVars') to from)
 
 refinementEQs :: LocSpecType -> [(F.Expr, F.Expr)]
 refinementEQs t =
