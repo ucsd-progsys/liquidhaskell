@@ -123,6 +123,17 @@ Representative intended acceptances include productive generators and coinductiv
 
 The examples are a semantic baseline in existing LH syntax, and do not include the proposed ones yet. The next examples should include representative valid and invalid modules using the proposed annotations. In particular, invalid colemmas should show expected diagnostics. Those diagnostics should help users identify the mistake in their source proof even when the proof is desugared into generated helpers. Existing LiquidHaskell error-reporting conventions are the starting point; exact wording and implementation are not specified here.
 
+[EDIT]:
+`FPinProposedSyntax.hs` provides representative valid and invalid
+examples using the proposed annotations. It is a design sketch and
+is not expected to compile with the current LiquidHaskell
+implementation.
+
+`expectedErrorsForFP.txt` records the corresponding expected
+diagnostics, including invalid colemma targets, failed finite-prefix
+proof obligations, and diagnostic provenance. These are illustrative
+expected diagnostics, not output produced by the current compiler.
+
 The initial proposal keeps the coinductive proof principle in the LiquidHaskell frontend by reducing it to well-founded induction on `k`, rather than adding coinduction to SMT reasoning.
 
 ---

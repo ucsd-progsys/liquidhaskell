@@ -4,7 +4,7 @@
 {-@ LIQUID "--reflection" @-}
 {-@ LIQUID "--ple" @-}
 
-module FPinproposedSyntax where
+module FPinProposedSyntax where
 
 import Language.Haskell.Liquid.ProofCombinators
 
@@ -124,7 +124,30 @@ mapFusion' _ _ xs = falseStream xs
 
 
 --------------------------------------------------------------------------------
--- 4. Unguarded GADT equality witness falseProp
+-- 4. Valid copredicate target with a failing finite-prefix proof
+--
+-- EXPECTED: REJECT (COLEMMA ERROR: FINITE-PREFIX PROOF FAILURE).
+--
+-- streamEq is a valid declared copredicate. However, the claimed
+-- property is false: the streams differ at their first elements.
+--
+-- The finite-prefix obligation therefore fails at depth k = 1.
+--
+-- This distinguishes an invalid colemma proof from an invalid
+-- colemma target. The target is valid, but its proof cannot
+-- establish the required property.
+--------------------------------------------------------------------------------
+
+{-@ colemma unequalHeads
+:: xs:Stream Int
+-> {streamEq (SCons 0 xs) (SCons 1 xs)}
+@-}
+unequalHeads :: Stream Int -> Proof
+unequalHeads _ = ()
+
+
+--------------------------------------------------------------------------------
+-- 5. Unguarded GADT equality witness falseProp
 --
 -- Sources:
 --   Mastorou, Papaspyrou, and Vazou (2022), Coinduction Inductively,
@@ -159,7 +182,7 @@ falseProp _ _ (EqRefl1 _ xs ys p) = falseProp xs ys p
 
 
 --------------------------------------------------------------------------------
--- 5. Same-argument recursion under reflection
+-- 6. Same-argument recursion under reflection
 --
 -- Sources:
 --   Liquid Haskell PR #2771, "Check refinements of reflected
@@ -191,7 +214,7 @@ sameArgFalse x = sameArgFalse x
 
 
 --------------------------------------------------------------------------------
--- 6. Unbounded skipping in corecursion (filterStream)
+-- 7. Unbounded skipping in corecursion (filterStream)
 --
 -- Sources:
 --   Danielsson (2010), Beating the Productivity Checker Using Embedded
@@ -213,7 +236,7 @@ filterStream p (SCons x xs)
 
 
 --------------------------------------------------------------------------------
--- 7. Negative recursive occurrence in a copredicate
+-- 8. Negative recursive occurrence in a copredicate
 --
 -- Sources:
 --   Leino and Moskal (2014), Coinduction Simply.
@@ -231,7 +254,7 @@ badCopredicate (SCons _ xs) =
 
 
 --------------------------------------------------------------------------------
--- 8. Reflected consumer over potentially infinite codata (slength)
+-- 9. Reflected consumer over potentially infinite codata (slength)
 --
 -- Source:
 --   Liquid Haskell issue #2773, Facundo Dominguez's Nov 26 comment.
@@ -260,7 +283,7 @@ ones = SConsE 1 ones
 
 
 --------------------------------------------------------------------------------
--- 9. Mixed termination and productivity (FivesUp)
+-- 10. Mixed termination and productivity (FivesUp)
 --
 -- EXPECTED: ACCEPT (TERMINATION + PRODUCTIVITY).
 --

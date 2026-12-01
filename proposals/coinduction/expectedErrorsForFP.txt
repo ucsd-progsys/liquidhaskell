@@ -1,6 +1,6 @@
-FPinproposedSyntax.hs:73:30: error:
+FPinProposedSyntax.hs:72:30: error:
     Termination Error
-FPinproposedSyntax.mapFusion
+FPinProposedSyntax.mapFusion
 No decreasing parameter
 
     Recursive call operates on codata and cannot be
@@ -13,13 +13,13 @@ No decreasing parameter
     through finite-prefix induction.
 
    |
-73 | mapFusion f g (SCons _ xs) = mapFusion f g xs
+72 | mapFusion f g (SCons _ xs) = mapFusion f g xs
    |                              ^^^^^^^^^^^^^^^^
 
 
-FPinproposedSyntax.hs:100:40: error:
+FPinProposedSyntax.hs:100:40: error:
     Colemma Error
-FPinproposedSyntax.falseStream
+FPinProposedSyntax.falseStream
 Invalid colemma target
 
     The postcondition `{false}` is not a declared
@@ -33,9 +33,30 @@ Invalid colemma target
     |                                        ^^^^^^^
 
 
-FPinproposedSyntax.hs:158:38: error:
+FPinProposedSyntax.hs:146:1: error:
+    Colemma Error
+FPinProposedSyntax.unequalHeads
+Finite-prefix proof obligation failed
+
+    The target is a valid copredicate, but its
+    finite-prefix approximation cannot be established.
+
+    The obligation fails at prefix depth 1.
+
+    The first observed elements are unequal:
+      0 /= 1
+
+    The failed obligation originates from colemma
+    `unequalHeads`.
+
+    |
+146 | unequalHeads _ = ()
+    | ^^^^^^^^^^^^^^^^^^^
+
+
+FPinProposedSyntax.hs:181:37: error:
     Termination Error
-FPinproposedSyntax.falseProp
+FPinProposedSyntax.falseProp
 No decreasing parameter
 
     Recursive call operates on the codata witness `p`.
@@ -44,13 +65,13 @@ No decreasing parameter
     codata witness cannot justify termination.
 
     |
-158 | falseProp _ _ (EqRefl1 _ xs ys p) = falseProp xs ys p
-    |                                      ^^^^^^^^^^^^^^^^^
+181 | falseProp _ _ (EqRefl1 _ xs ys p) = falseProp xs ys p
+    |                                     ^^^^^^^^^^^^^^^^^
 
 
-FPinproposedSyntax.hs:190:18: error:
+FPinProposedSyntax.hs:213:18: error:
     Termination Error
-FPinproposedSyntax.sameArgFalse
+FPinProposedSyntax.sameArgFalse
 No decreasing parameter
 
     Recursive call uses the unchanged argument `x`.
@@ -59,13 +80,13 @@ No decreasing parameter
     The recursive call does not establish termination.
 
     |
-190 | sameArgFalse x = sameArgFalse x
+213 | sameArgFalse x = sameArgFalse x
     |                  ^^^^^^^^^^^^^^
 
 
-FPinproposedSyntax.hs:210:17: error:
+FPinProposedSyntax.hs:235:17: error:
     Productivity Error
-FPinproposedSyntax.filterStream
+FPinProposedSyntax.filterStream
 Unguarded recursive call
 
     The recursive call in the `otherwise` branch is not
@@ -78,13 +99,13 @@ Unguarded recursive call
     establish constructor productivity.
 
     |
-210 |   | otherwise = filterStream p xs
+235 |   | otherwise = filterStream p xs
     |                 ^^^^^^^^^^^^^^^^^
 
 
-FPinproposedSyntax.hs:227:8: error:
+FPinProposedSyntax.hs:253:8: error:
     Copredicate Error
-FPinproposedSyntax.badCopredicate
+FPinProposedSyntax.badCopredicate
 Non-monotone recursive occurrence
 
     The recursive occurrence of `badCopredicate` appears
@@ -94,13 +115,13 @@ Non-monotone recursive occurrence
     exclusively in positive positions.
 
     |
-227 |   not (badCopredicate xs)
+253 |   not (badCopredicate xs)
     |        ^^^^^^^^^^^^^^^^^
 
 
-FPinproposedSyntax.hs:252:28: error:
+FPinProposedSyntax.hs:278:29: error:
     Termination Error
-FPinproposedSyntax.slength
+FPinProposedSyntax.slength
 No decreasing parameter
 
     Recursive call operates on the tail of potentially
@@ -113,8 +134,8 @@ No decreasing parameter
     as total logical functions.
 
     |
-252 | slength (SConsE _ xs) = 1 + slength xs
-    |                            ^^^^^^^^^^
+278 | slength (SConsE _ xs) = 1 + slength xs
+    |                             ^^^^^^^^^^
 
 
 Note:
