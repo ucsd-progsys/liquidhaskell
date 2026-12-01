@@ -6,6 +6,7 @@
   `data ... where` declarations unless `--allow-unsafe-constructors` is set, as
   is already done for constructor signatures
   [#2725](https://github.com/ucsd-progsys/liquidhaskell/issues/2725)
+  [#2792](https://github.com/ucsd-progsys/liquidhaskell/pull/2792)
 
 ## 0.9.14.1.1 (2026-06-04)
 
