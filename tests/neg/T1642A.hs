@@ -1,5 +1,6 @@
 {-@ LIQUID "--expect-any-error" @-}
-{-@ LIQUID "--reflection" @-} 
+{-@ LIQUID "--reflection" @-}
+{-@ LIQUID "--allow-unsafe-constructors" @-}
 
 {-# LANGUAGE RankNTypes     #-}
 {-# LANGUAGE GADTs          #-}

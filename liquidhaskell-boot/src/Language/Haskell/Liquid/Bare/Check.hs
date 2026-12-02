@@ -11,6 +11,7 @@ module Language.Haskell.Liquid.Bare.Check
   , checkBareSpec
   , checkTargetSrc
   , checkStratTys
+  , checkADTRefinement
   , tyCompat
   ) where
 
@@ -288,10 +289,37 @@ checkConstructorRefinement :: [(Var, LocSpecType)] -> Diagnostics
 checkConstructorRefinement = mconcat . map checkOne
   where
     checkOne (s, ty) | isCtorName s
-                     , not $ validRef $ getRetTyRef $ val ty
+                     , not $ hasSafeReturnRefinement $ val ty
                      = mkDiagnostics mempty [ ErrCtorRefinement (GM.sourcePosSrcSpan $ loc ty) (pprint s) ]
     checkOne _       = mempty
 
+    isCtorName x = case idDetails x of
+      DataConWorkId _ -> True
+      DataConWrapId _ -> True
+      _               -> False
+
+-- | Like 'checkConstructorRefinement', but for the data constructors given in
+-- @data@ declarations.
+--
+-- > {-@ data T where T :: x:Int -> { v:T | v = T x } @-} -- Should be rejected
+--
+checkADTRefinement :: [Located DataConP] -> Diagnostics
+checkADTRefinement = mconcat . map checkOne
+  where
+    checkOne ldc
+      | not $ hasSafeReturnRefinement $ dcpTyRes $ val ldc
+      = mkDiagnostics mempty
+          [ ErrCtorRefinement
+              (GM.sourcePos2SrcSpan (loc ldc) (locE ldc))
+              (pprint $ dataConWorkId $ dcpCon $ val ldc)
+          ]
+      | otherwise
+      = mempty
+
+-- | Whether the refinement on the return type is @True@ or @prop v == e@.
+hasSafeReturnRefinement :: SpecType -> Bool
+hasSafeReturnRefinement = validRef . getRetTyRef
+  where
     getRetTyRef (RFun _ _ _ t _) = getRetTyRef t
     getRetTyRef (RAllT _ t _)    = getRetTyRef t
     getRetTyRef t                = ur_reft $ rt_reft t
@@ -301,11 +329,6 @@ checkConstructorRefinement = mconcat . map checkOne
                       = True
     -- Prop foo from ProofCombinators
     validRef n = isJust $ getPropIndex n
-
-    isCtorName x = case idDetails x of
-      DataConWorkId _ -> True
-      DataConWrapId _ -> True
-      _               -> False
 
 
 checkPlugged :: PPrint v => [(v, LocSpecType)] -> Diagnostics

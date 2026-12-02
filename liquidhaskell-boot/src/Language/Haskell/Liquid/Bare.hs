@@ -1483,7 +1483,7 @@ makeSpecName tycEnv measEnv dataConIds = SpNames
 makeTycEnv0 :: Config -> ModName -> Bare.Env -> TCEmb Ghc.TyCon -> Ms.BareSpec -> Bare.ModSpecs
            -> (Diagnostics,  [Located DataConP], Bare.TycEnv)
 -------------------------------------------------------------------------------------------
-makeTycEnv0 cfg myName env embs mySpec iSpecs = (diag0 <> diag1, datacons, Bare.TycEnv
+makeTycEnv0 cfg myName env embs mySpec iSpecs = (diag0 <> diag1 <> diag2, datacons, Bare.TycEnv
   { tcTyCons      = tycons
   , tcDataCons    = mempty -- val <$> datacons
     -- See the documentation of @addOpaqueReflMeas@. The selectors here are only
@@ -1509,6 +1509,12 @@ makeTycEnv0 cfg myName env embs mySpec iSpecs = (diag0 <> diag1, datacons, Bare.
     datacons      = Bare.makePluggedDataCon (typeclass cfg) embs tyi <$> (concat dcs ++ wiredDataCons)
     tds           = [(name, tcpCon tcp, dd) | (name, tcp, Just dd) <- tcDds]
     (diag1, adts) = Bare.makeDataDecls embs myName tds       datacons
+    -- Only the data constructors declared in this module are checked, the
+    -- ones from other modules were checked when those were compiled.
+    diag2
+      | allowUnsafeConstructors cfg = mempty
+      | otherwise = Bare.checkADTRefinement
+                      [ dc | dc <- datacons, dcpModule (val dc) == F.symbol myName ]
     dm            = Bare.dataConMap adts
     dcSelectors   = concatMap (Bare.makeMeasureSelectors cfg dm) (if reflection cfg then charDataCon:datacons else datacons)
     fiTcs         = _gsFiTcs (Bare.reSrc env)

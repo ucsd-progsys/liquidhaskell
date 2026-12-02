@@ -1280,6 +1280,7 @@ executable unit-neg
                     , RecQSort
                     , RecSelector
                     , RefCtor
+                    , RefCtorData
                     , RefinedProp
                     , Revshape
                     , ReWrite2
@@ -1883,6 +1884,7 @@ executable unit-pos-4
                     , AdtPeano1
                     , Alias00
                     , Alias01
+                    , AllowUnsafeCtorData
                     , Alphaconvert_List
                     , Alphaconvert_Set
                     , AmortizedQueue

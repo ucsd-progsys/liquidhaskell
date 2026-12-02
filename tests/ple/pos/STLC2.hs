@@ -8,6 +8,8 @@
 
 module STLC2 where
 
+import Language.Haskell.Liquid.ProofCombinators ()
+
 type Var = String 
 
 data Type 
@@ -421,9 +423,6 @@ eval_safe g s (EApp e1 e2) t2 (E_App _ _ _ t1 _ e1_t1_t2 e2_t1) gs
 --------------------------------------------------------------------------------
 -- | Boilerplate 
 --------------------------------------------------------------------------------
-
-{-@ measure prop :: a -> b           @-}
-{-@ type Prop E = {v:_ | prop v = E} @-}
 
 {-@ trivial :: {v:a | false} -> b @-}
 trivial :: a -> b
