@@ -17,7 +17,7 @@ Note: The SMT solver binary should be on your `PATH`; LiquidHaskell will execute
 
 ## Installing LiquidHaskell
 
-LiquidHaskell itself is installed&enabled by adding it as a dependency in your project's `.cabal` file.
+LiquidHaskell itself is installed and enabled by adding it as a dependency in your project's `.cabal` file.
 
 Depending on your version of GHC, you might want to use a build of LiquidHaskell from github or from Hackage.
 
