@@ -11,7 +11,7 @@ module Language.Haskell.Liquid.Bare.Check
   , checkBareSpec
   , checkTargetSrc
   , checkStratTys
-  , checkDataConRefinement
+  , checkADTRefinement
   , tyCompat
   ) where
 
@@ -303,8 +303,8 @@ checkConstructorRefinement = mconcat . map checkOne
 --
 -- > {-@ data T where T :: x:Int -> { v:T | v = T x } @-} -- Should be rejected
 --
-checkDataConRefinement :: [Located DataConP] -> Diagnostics
-checkDataConRefinement = mconcat . map checkOne
+checkADTRefinement :: [Located DataConP] -> Diagnostics
+checkADTRefinement = mconcat . map checkOne
   where
     checkOne ldc
       | not $ hasSafeReturnRefinement $ dcpTyRes $ val ldc

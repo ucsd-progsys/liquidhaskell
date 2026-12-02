@@ -1513,7 +1513,7 @@ makeTycEnv0 cfg myName env embs mySpec iSpecs = (diag0 <> diag1 <> diag2, dataco
     -- ones from other modules were checked when those were compiled.
     diag2
       | allowUnsafeConstructors cfg = mempty
-      | otherwise = Bare.checkDataConRefinement
+      | otherwise = Bare.checkADTRefinement
                       [ dc | dc <- datacons, dcpModule (val dc) == F.symbol myName ]
     dm            = Bare.dataConMap adts
     dcSelectors   = concatMap (Bare.makeMeasureSelectors cfg dm) (if reflection cfg then charDataCon:datacons else datacons)
