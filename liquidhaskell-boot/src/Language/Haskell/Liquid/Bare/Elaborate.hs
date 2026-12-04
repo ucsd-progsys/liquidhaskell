@@ -40,6 +40,7 @@ import           Data.Char                      ( isUpper )
 import           GHC.Types.Name.Occurrence
 import qualified Liquid.GHC.API as Ghc
 import qualified Data.Maybe                    as Mb
+import qualified Control.Exception             as Ex
 
 -- TODO: make elaboration monadic so typeclass names are unified to something
 -- that is generated in advance. This can greatly simplify the implementation
@@ -483,7 +484,7 @@ elaborateSpecType' collect partialTp coreToLogic simplify t =
             noAnn
             hsExpr
             (hsTypeToHsSigWcType (specTypeToLHsType querySpecType))
-        eeWithLamsCore <- GM.elabRnExpr exprWithTySigs
+        (eeWithLamsCore, mbUnsolved) <- GM.elabRnExpr exprWithTySigs
         eeWithLamsCore' <- simplify eeWithLamsCore
         -- Preserve refinements on the surrounding signature arguments: they
         -- are the local assumptions under which the predicate occurs. Erase
@@ -508,6 +509,14 @@ elaborateSpecType' collect partialTp coreToLogic simplify t =
             else panic
               Nothing
               "Oops, Ghc gave back more/less binders than I expected"
+        -- A class constraint that the specification needs but that cannot be
+        -- satisfied, like a missing instance, leaves its dictionary unbound in
+        -- the logic. Then report the error of GHC about it. Other unsolved
+        -- constraints are fine, as their dictionaries do not reach the logic,
+        -- like the 'Eq' of '==' on a type that has no 'Eq' instance.
+        case mbUnsolved of
+          Just err | any (isUnboundDict dictbs) (F.syms ee) -> liftIO $ Ex.throwIO err
+          _ -> pure ()
         ret <- nonTrivialCont
           dictbs
           ( renameBinderCoerc (\x -> Mb.fromMaybe x (L.lookup x substTy'))
@@ -537,6 +546,11 @@ elaborateSpecType' collect partialTp coreToLogic simplify t =
   hasValueArgument (RAllP _ ty)   = hasValueArgument ty
   hasValueArgument RFun{}         = True
   hasValueArgument _              = False
+
+  -- A dictionary that is not one of the binders of the dictionaries of the
+  -- specification
+  isUnboundDict :: [F.Symbol] -> F.Symbol -> Bool
+  isUnboundDict dictbs x = F.isPrefixOfSym "$d" x && x `notElem` dictbs
 
   isTrivial' :: F.Reft -> Bool
   isTrivial' (F.Reft (_, F.PTrue)) = True

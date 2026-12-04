@@ -344,7 +344,9 @@ makeGhcSpec0 stratNames cfg ghcTyLookupEnv tcg instEnvs lenv localVars src lmap 
         forM (gsTySigs si) $ \(x, t) ->
           if GM.isFromGHCReal x then
             pure (x, t)
-          else do t' <- traverse (elaborateSpecType coreToLg simplifier) t
+          else do -- GHC reports errors in the specification at its location
+                  t' <- Ghc.setSrcSpan (GM.fSrcSpan t) $
+                          traverse (elaborateSpecType coreToLg simplifier) t
                   pure (x, t')
       -- things like len breaks the code
       -- asmsigs should be elaborated only if they are from the current module
@@ -1529,7 +1531,9 @@ makeTycEnv1 ::
   -> Ghc.TcRn Bare.TycEnv
 makeTycEnv1 env (tycEnv, datacons) coreToLg simplifier = do
   -- fst for selector generation, snd for dataconsig generation
-  lclassdcs <- forM classdcs $ traverse (Bare.elaborateClassDcp coreToLg simplifier)
+  -- GHC reports errors in the method specifications at the class
+  lclassdcs <- forM classdcs $ \ldc ->
+    Ghc.setSrcSpan (GM.fSrcSpan ldc) $ traverse (Bare.elaborateClassDcp coreToLg simplifier) ldc
   let recSelectors = Bare.makeRecordSelectorSigs env (dcs ++ (fmap . fmap) snd lclassdcs)
   pure $
     tycEnv {Bare.tcSelVars = recSelectors, Bare.tcDataCons = F.val <$> ((fmap . fmap) fst lclassdcs ++ dcs )}

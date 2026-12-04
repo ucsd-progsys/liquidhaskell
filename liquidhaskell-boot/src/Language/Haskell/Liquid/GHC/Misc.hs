@@ -30,6 +30,13 @@ import           Prelude                                    hiding (error)
 import           Liquid.GHC.API            as Ghc hiding
   (L, get, line, sourceName, showPpr, panic, showSDoc)
 import qualified Liquid.GHC.API            as Ghc (GenLocated (L))
+import           GHC.Data.Bag                               (emptyBag)
+import           GHC.Driver.Errors.Types                   (GhcMessage (GhcTcRnMessage))
+import           GHC.Tc.Errors.Types                        (TcRnMessage)
+import qualified GHC.Tc.Utils.Monad                         as Tc (tryTc)
+import           GHC.Types.Error                            (errorsFound, getErrorMessages,
+                                                             mkMessages)
+import           GHC.Types.SourceError                      (mkSrcErr)
 
 
 import           Data.Char                                  (isDigit, isLower, isSpace, isUpper)
@@ -757,7 +764,9 @@ isEvVar x = isPredVar x || isTyVar x || isCoVar x
 
 -- partially stolen from GHC'sa exprType
 
-elabRnExpr :: LHsExpr GhcPs -> TcRn CoreExpr
+-- | Typecheck and desugar an expression of a specification. Also returns the
+-- errors of GHC about the constraints that it could not solve, if any.
+elabRnExpr :: LHsExpr GhcPs -> TcRn (CoreExpr, Maybe UserError)
 elabRnExpr rdr_expr = do
     (rn_expr, _fvs) <- rnLExpr rdr_expr
     failIfErrsM
@@ -772,15 +781,26 @@ elabRnExpr rdr_expr = do
     -- Simplify the constraints and keep the resulting evidence bindings.
     uniq <- newUnique
     let { fresh_it = itName uniq (getLocA rdr_expr) }
-    (_qtvs, _dicts, evbs, _)
-         <- simplifyInfer NotTopLevel tclvl NoRestrictions
+    ((_qtvs, _dicts, evbs, _), residual)
+         <- captureConstraints $
+            simplifyInfer NotTopLevel tclvl NoRestrictions
                           []    {- No sig vars -}
                           [(fresh_it, res_ty)]
                           lie
 
+    -- Solve what is left, as GHC does in tcRnExpr, and keep the errors about
+    -- the constraints that cannot be solved, such as a missing instance. The
+    -- caller decides whether they matter: the dictionaries of some of these
+    -- constraints never reach the logic, like the 'Eq' dictionary of '=='.
+    (mb_residual_evbs, msgs) <- Tc.tryTc (simplifyInteractive residual)
+    let (residual_evbs, mb_err) = case mb_residual_evbs of
+          Just evbs' | not (errorsFound msgs) -> (evbs', Nothing)
+          _ -> (emptyBag, Just (specGhcError msgs))
+
     -- Reintroduce the solved evidence before desugaring. In particular, this
     -- makes dictionary and superclass-selector bindings available.
-    full_expr <- zonkTopLExpr (mkHsDictLet evbs tc_expr)
+    full_expr <- zonkTopLExpr
+      (mkHsDictLet (EvBinds residual_evbs) (mkHsDictLet evbs tc_expr))
     (ds_msgs, me) <- initDsTc $ dsLExpr full_expr
 
     logger <- getLogger
@@ -796,7 +816,15 @@ elabRnExpr rdr_expr = do
         -- `collectArgs` only takes direct applications. Another option would
         -- be using `collectFunSimple` here, which also looks through casts and
         -- ticks. We use the more conservative `collectArgs` for now.
-        return $ fst $ Ghc.collectArgs $ inlineEvidenceLets e
+        return (fst $ Ghc.collectArgs $ inlineEvidenceLets e, mb_err)
+
+-- | The errors that GHC reported for a specification, as one error that
+-- Liquid Haskell reports like its own, at the location of the first of them.
+specGhcError :: Messages TcRnMessage -> UserError
+specGhcError msgs =
+  case sourceErrors "" (mkSrcErr (GhcTcRnMessage <$> mkMessages (getErrorMessages msgs))) of
+    ghcErrs@(ErrGhc p _ : _) -> ErrGhc p (PJ.vcat [d | ErrGhc _ d <- ghcErrs])
+    _                        -> impossible Nothing "specGhcError: no errors"
 
 -- | inlineEvidenceLets will check traverse a Core expression and inline
 --   the definition of let bindings which serve as evidence variables.

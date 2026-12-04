@@ -649,6 +649,8 @@ executable errors
                     , LiftMeasureCase
                     , LocalHole
                     , MissingAssume
+                    , MissingConstraintInSpec
+                    , MissingInstanceInSpec
                     -- , MissingField1
                     , MissingReflect
                     , MissingSizeFun
