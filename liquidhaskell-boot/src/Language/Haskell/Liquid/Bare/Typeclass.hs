@@ -347,7 +347,9 @@ makeClassAuxTypesOne elab (ldcp, inst, methods) =
             ptys .
           subst (zip clsTvs isSpecTys) $
           headlessSig
-    elaboratedSig  <- flip addCoherenceOblig preft <$> elab fullSig
+    -- GHC reports errors in the method specifications at the class
+    elaboratedSig  <- flip addCoherenceOblig preft <$>
+                        Ghc.setSrcSpan (GM.fSrcSpan ldcp) (elab fullSig)
 
     let retSig =  mapExprReft (\_ -> substAuxMethod dfunSym methodsSet) (F.notracepp ("elaborated" ++ GM.showPpr method) elaboratedSig)
     let tysub  = F.notracepp "tysub" $ M.fromList $ zip (F.notracepp "newtype-vars" $ RT.allTyVars' (F.notracepp "new-type" retSig)) (F.notracepp "ghc-type-vars" (RT.allTyVars' ((F.notracepp "ghc-type" $ RT.ofType (Ghc.varType method)) :: SpecType)))
