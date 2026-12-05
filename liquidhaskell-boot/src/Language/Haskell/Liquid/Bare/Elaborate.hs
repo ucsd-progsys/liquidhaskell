@@ -511,11 +511,16 @@ elaborateSpecType' collect partialTp coreToLogic simplify t =
               "Oops, Ghc gave back more/less binders than I expected"
         -- A class constraint that the specification needs but that cannot be
         -- satisfied, like a missing instance, leaves its dictionary unbound in
-        -- the logic. Then report the error of GHC about it. Other unsolved
-        -- constraints are fine, as their dictionaries do not reach the logic,
-        -- like the 'Eq' of '==' on a type that has no 'Eq' instance.
+        -- the logic. Then report the error of GHC about it.
+        --
+        -- Other unsolved constraints are fine. Using `==` for instance, produces
+        -- an error about unsolved constraints, but it does not introduce a
+        -- dictionary binding in the elaborated expression. And Liquid Haskell
+        -- doesn't want to elaborate `==` at the moment.
+        --
+        -- TODO: figure out why `==` doesn't introduce dictionary bindings.
         case mbUnsolved of
-          Just err | any (isUnboundDict dictbs) (F.syms ee) -> liftIO $ Ex.throwIO err
+          Just err | any (F.isPrefixOfSym "$d") (F.syms eeWithLams) -> liftIO $ Ex.throwIO err
           _ -> pure ()
         ret <- nonTrivialCont
           dictbs
@@ -546,11 +551,6 @@ elaborateSpecType' collect partialTp coreToLogic simplify t =
   hasValueArgument (RAllP _ ty)   = hasValueArgument ty
   hasValueArgument RFun{}         = True
   hasValueArgument _              = False
-
-  -- A dictionary that is not one of the binders of the dictionaries of the
-  -- specification
-  isUnboundDict :: [F.Symbol] -> F.Symbol -> Bool
-  isUnboundDict dictbs x = F.isPrefixOfSym "$d" x && x `notElem` dictbs
 
   isTrivial' :: F.Reft -> Bool
   isTrivial' (F.Reft (_, F.PTrue)) = True
