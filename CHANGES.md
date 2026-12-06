@@ -7,6 +7,11 @@
   is already done for constructor signatures
   [#2725](https://github.com/ucsd-progsys/liquidhaskell/issues/2725)
   [#2792](https://github.com/ucsd-progsys/liquidhaskell/pull/2792)
+- With `--typeclass`, report a class constraint that a specification needs but
+  that cannot be satisfied, such as a missing instance, with the error from GHC,
+  instead of a sort error about an unbound dictionary
+  [#2745](https://github.com/ucsd-progsys/liquidhaskell/issues/2745)
+  [#2797](https://github.com/ucsd-progsys/liquidhaskell/pull/2797)
 
 ## 0.9.14.1.1 (2026-06-04)
 
