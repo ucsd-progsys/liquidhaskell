@@ -221,7 +221,7 @@ makeGhcSpec0
 makeGhcSpec0 stratNames cfg ghcTyLookupEnv tcg instEnvs lenv localVars src lmap bareSpec dependencySpecs = do
   globalRdrEnv <- Ghc.tcg_rdr_env <$> Ghc.getGblEnv
   -- build up environments
-  tycEnv <- makeTycEnv1 env (tycEnv0, datacons) coreToLg simplifier
+  tycEnv <- makeTycEnv1 env (tycEnv0, datacons) coreToLg simplifier methodSpecSpans
   let tyi      = Bare.tcTyConMap   tycEnv
   let sigEnv   = makeSigEnv  embs tyi (_gsExports src) rtEnv
   -- This spec is used to add lifted measures.
@@ -237,7 +237,7 @@ makeGhcSpec0 stratNames cfg ghcTyLookupEnv tcg instEnvs lenv localVars src lmap 
   let (dg1, measEnv0) = withDiagnostics $ makeMeasEnv      env tycEnv sigEnv       specs
   let (dg2, (specInstances, sig)) = withDiagnostics $ makeSpecSig stratNames cfg name mySpec iSpecs2 env sigEnv tycEnv measEnv0 (_giCbs src)
   elaboratedSig <-
-    if allowTC then Bare.makeClassAuxTypes (elaborateSpecType coreToLg simplifier) datacons instMethods
+    if allowTC then Bare.makeClassAuxTypes (elaborateSpecType coreToLg simplifier) methodSpecSpans datacons instMethods
                               >>= elaborateSig sig
                else pure sig
   checkedSig <- if checkRefinements cfg then addRefinementChecks elaboratedSig else pure elaboratedSig
@@ -328,6 +328,14 @@ makeGhcSpec0 stratNames cfg ghcTyLookupEnv tcg instEnvs lenv localVars src lmap 
     expandedAliasesOf myRTE fld = Mb.mapMaybe ((`M.lookup` fld myRTE) . val . rtName)
 
     -- typeclass elaboration
+
+    -- The specifications of class methods are among the signatures, see
+    -- 'Bare.compileClasses'. Only the spans of methods are looked up.
+    methodSpecSpans = M.fromList
+      [ (val x, GM.fSrcSpan t)
+      | spec <- bareSpec : map snd dependencySpecs
+      , (x, t) <- Ms.sigs spec
+      ]
 
     coreToLg ce =
       case CoreToLogic.runToLogic
@@ -1528,12 +1536,14 @@ makeTycEnv1 ::
   -> (Bare.TycEnv, [Located DataConP])
   -> (Ghc.CoreExpr -> F.Expr)
   -> (Ghc.CoreExpr -> Ghc.TcRn Ghc.CoreExpr)
+  -> Bare.MethodSpecSpans
   -> Ghc.TcRn Bare.TycEnv
-makeTycEnv1 env (tycEnv, datacons) coreToLg simplifier = do
+makeTycEnv1 env (tycEnv, datacons) coreToLg simplifier methodSpecSpans = do
   -- fst for selector generation, snd for dataconsig generation
-  -- GHC reports errors in the method specifications at the class
+  -- GHC reports errors in the method specifications at the method, or else at
+  -- the class
   lclassdcs <- forM classdcs $ \ldc ->
-    Ghc.setSrcSpan (GM.fSrcSpan ldc) $ traverse (Bare.elaborateClassDcp coreToLg simplifier) ldc
+    Ghc.setSrcSpan (GM.fSrcSpan ldc) $ traverse (Bare.elaborateClassDcp coreToLg simplifier methodSpecSpans) ldc
   let recSelectors = Bare.makeRecordSelectorSigs env (dcs ++ (fmap . fmap) snd lclassdcs)
   pure $
     tycEnv {Bare.tcSelVars = recSelectors, Bare.tcDataCons = F.val <$> ((fmap . fmap) fst lclassdcs ++ dcs )}

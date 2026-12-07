@@ -12,6 +12,9 @@
   instead of a sort error about an unbound dictionary
   [#2745](https://github.com/ucsd-progsys/liquidhaskell/issues/2745)
   [#2797](https://github.com/ucsd-progsys/liquidhaskell/pull/2797)
+- With `--typeclass`, report the GHC errors in the specification of a class
+  method at that specification, instead of at the class
+  [#2798](https://github.com/ucsd-progsys/liquidhaskell/issues/2798)
 
 ## 0.9.14.1.1 (2026-06-04)
 

@@ -1,4 +1,5 @@
 {-@ LIQUID "--expect-error-containing=Could not deduce" @-}
+{-@ LIQUID "--expect-error-containing=MissingConstraintInSpec.hs:12:17" @-}
 {-@ LIQUID "--typeclass" @-}
 module MissingConstraintInSpec where
 
