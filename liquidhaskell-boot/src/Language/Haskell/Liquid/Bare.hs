@@ -344,7 +344,9 @@ makeGhcSpec0 stratNames cfg ghcTyLookupEnv tcg instEnvs lenv localVars src lmap 
         forM (gsTySigs si) $ \(x, t) ->
           if GM.isFromGHCReal x then
             pure (x, t)
-          else do t' <- traverse (elaborateSpecType coreToLg simplifier) t
+          else do -- GHC reports errors in the specification at its location
+                  t' <- Ghc.setSrcSpan (GM.fSrcSpan t) $
+                          traverse (elaborateSpecType coreToLg simplifier) t
                   pure (x, t')
       -- things like len breaks the code
       -- asmsigs should be elaborated only if they are from the current module
@@ -1483,7 +1485,7 @@ makeSpecName tycEnv measEnv dataConIds = SpNames
 makeTycEnv0 :: Config -> ModName -> Bare.Env -> TCEmb Ghc.TyCon -> Ms.BareSpec -> Bare.ModSpecs
            -> (Diagnostics,  [Located DataConP], Bare.TycEnv)
 -------------------------------------------------------------------------------------------
-makeTycEnv0 cfg myName env embs mySpec iSpecs = (diag0 <> diag1, datacons, Bare.TycEnv
+makeTycEnv0 cfg myName env embs mySpec iSpecs = (diag0 <> diag1 <> diag2, datacons, Bare.TycEnv
   { tcTyCons      = tycons
   , tcDataCons    = mempty -- val <$> datacons
     -- See the documentation of @addOpaqueReflMeas@. The selectors here are only
@@ -1509,6 +1511,12 @@ makeTycEnv0 cfg myName env embs mySpec iSpecs = (diag0 <> diag1, datacons, Bare.
     datacons      = Bare.makePluggedDataCon (typeclass cfg) embs tyi <$> (concat dcs ++ wiredDataCons)
     tds           = [(name, tcpCon tcp, dd) | (name, tcp, Just dd) <- tcDds]
     (diag1, adts) = Bare.makeDataDecls embs myName tds       datacons
+    -- Only the data constructors declared in this module are checked, the
+    -- ones from other modules were checked when those were compiled.
+    diag2
+      | allowUnsafeConstructors cfg = mempty
+      | otherwise = Bare.checkADTRefinement
+                      [ dc | dc <- datacons, dcpModule (val dc) == F.symbol myName ]
     dm            = Bare.dataConMap adts
     dcSelectors   = concatMap (Bare.makeMeasureSelectors cfg dm) (if reflection cfg then charDataCon:datacons else datacons)
     fiTcs         = _gsFiTcs (Bare.reSrc env)
@@ -1523,7 +1531,9 @@ makeTycEnv1 ::
   -> Ghc.TcRn Bare.TycEnv
 makeTycEnv1 env (tycEnv, datacons) coreToLg simplifier = do
   -- fst for selector generation, snd for dataconsig generation
-  lclassdcs <- forM classdcs $ traverse (Bare.elaborateClassDcp coreToLg simplifier)
+  -- GHC reports errors in the method specifications at the class
+  lclassdcs <- forM classdcs $ \ldc ->
+    Ghc.setSrcSpan (GM.fSrcSpan ldc) $ traverse (Bare.elaborateClassDcp coreToLg simplifier) ldc
   let recSelectors = Bare.makeRecordSelectorSigs env (dcs ++ (fmap . fmap) snd lclassdcs)
   pure $
     tycEnv {Bare.tcSelVars = recSelectors, Bare.tcDataCons = F.val <$> ((fmap . fmap) fst lclassdcs ++ dcs )}

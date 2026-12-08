@@ -1,6 +1,5 @@
 module ReWrite where
 
-{-@ LIQUID "--rw-termination-check" @-}
 {-@ LIQUID "--reflection" @-}
 {-@ LIQUID "--ple" @-}
 {-@ infix ++ @-}

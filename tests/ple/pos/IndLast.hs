@@ -6,6 +6,8 @@
 
 module IndLast where
 
+import Language.Haskell.Liquid.ProofCombinators ()
+
 -- | Lists ---------------------------------------------------------------------
 
 data List a = Nil | Cons a (List a)
@@ -38,9 +40,6 @@ last_fun_ok :: a -> List a -> Last a -> ()
 last_fun_ok x _            (End _)                = () 
 last_fun_ok x (Cons y Nil) (Mid _ _ ys last_x_ys) = last_fun_ok x ys last_x_ys
 last_fun_ok x (Cons y ys)  (Mid _ _ _ last_x_ys)  = last_fun_ok x ys last_x_ys
-
-{-@ measure prop :: a -> b           @-}
-{-@ type Prop E = {v:_ | prop v = E} @-}
 
 {-@ measure pfSize @-}
 {-@ pfSize :: Last a -> Nat @-}

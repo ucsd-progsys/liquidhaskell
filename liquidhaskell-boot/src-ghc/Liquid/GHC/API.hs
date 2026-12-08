@@ -612,6 +612,7 @@ import GHC.Tc.Utils.Monad             as Ghc
     , pushTcLevelM
     , reportDiagnostic
     , reportDiagnostics
+    , setSrcSpan
     , updEnv
     , updTopEnv
     )

@@ -4,6 +4,7 @@
 {-# LANGUAGE KindSignatures  #-}
 
 {-@ LIQUID "--reflection" @-}
+{-@ LIQUID "--allow-unsafe-constructors" @-}
 
 -- Z3 encoding cannot be used until this is fixed:
 -- https://github.com/Z3Prover/z3/issues/3930

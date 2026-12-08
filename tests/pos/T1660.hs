@@ -3,6 +3,7 @@
 {-# LANGUAGE KindSignatures  #-}
 
 {-@ LIQUID "--reflection"  @-} 
+{-@ LIQUID "--allow-unsafe-constructors" @-}
 {-@ LIQUID "--ple"         @-}
 {-@ LIQUID "--fast"        @-}
 

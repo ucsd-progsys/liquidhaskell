@@ -2,6 +2,19 @@
 
 ## Next
 
+- Reject refinements on the return type of data constructors given in
+  `data ... where` declarations unless `--allow-unsafe-constructors` is set, as
+  is already done for constructor signatures
+  [#2725](https://github.com/ucsd-progsys/liquidhaskell/issues/2725)
+  [#2792](https://github.com/ucsd-progsys/liquidhaskell/pull/2792)
+- With `--typeclass`, report a class constraint that a specification needs but
+  that cannot be satisfied, such as a missing instance, with the error from GHC,
+  instead of a sort error about an unbound dictionary
+  [#2745](https://github.com/ucsd-progsys/liquidhaskell/issues/2745)
+  [#2797](https://github.com/ucsd-progsys/liquidhaskell/pull/2797)
+
+## 0.9.14.1.1 (2026-06-04)
+
 - Reject `ple` and `automatic-instances` annotations in modules that enable
   neither `--ple-local` nor `--ple`
   [#2737](https://github.com/ucsd-progsys/liquidhaskell/issues/2737)
@@ -30,6 +43,56 @@
   higher-rank type, instead of crashing
   [#2512](https://github.com/ucsd-progsys/liquidhaskell/issues/2512)
   [#2785](https://github.com/ucsd-progsys/liquidhaskell/pull/2785)
+- Implement rapier-style substitution
+  [#2682](https://github.com/ucsd-progsys/liquidhaskell/pull/2682)
+  [#2683](https://github.com/ucsd-progsys/liquidhaskell/pull/2683)
+  [#2687](https://github.com/ucsd-progsys/liquidhaskell/pull/2687)
+- Implement flag --allocs to plot allocations in benchmark comparisons
+  [#2685](https://github.com/ucsd-progsys/liquidhaskell/pull/2685)
+- Change desugaring of dependent tuples.
+  Now it is desugared as `(ta, _) <{\a -> tb}>`, which works even if `tb` uses
+  type aliases.
+  [#2688](https://github.com/ucsd-progsys/liquidhaskell/pull/2688)
+  [#2764](https://github.com/ucsd-progsys/liquidhaskell/pull/2688)
+- Fix typeSort for type-level Nat literals and type families
+  [#2690](https://github.com/ucsd-progsys/liquidhaskell/pull/2690)
+- Fix error message dropping predicates with inlined functions
+  [#2691](https://github.com/ucsd-progsys/liquidhaskell/pull/2691)
+- Fix panic when data type name collides with imported type alias
+  [#2699](https://github.com/ucsd-progsys/liquidhaskell/pull/2691)
+- Implement ignore annotation for methods in class instances
+  [#2700](https://github.com/ucsd-progsys/liquidhaskell/pull/2700)
+- Detect derived type class instances with source spans and ignore annotation for methods
+  [#2700](https://github.com/ucsd-progsys/liquidhaskell/pull/2700)
+- Add Refcore calculus, extraction and test. RefCore is a language to export
+  LiquidHaskell specifications to other tools like proof assistants.
+  [#2708](https://github.com/ucsd-progsys/liquidhaskell/pull/2708)
+- Restore typeclass support
+  [#2716](https://github.com/ucsd-progsys/liquidhaskell/pull/2716)
+  [#2747](https://github.com/ucsd-progsys/liquidhaskell/pull/2747)
+  [#2762](https://github.com/ucsd-progsys/liquidhaskell/pull/2762)
+- Eliminate uses of const when eliminating (?) as well. This speeds up
+  verification when const is used to apply lemmas.
+  [#2732](https://github.com/ucsd-progsys/liquidhaskell/pull/2732)
+- Change div/mod specification to match Haskell semantics
+  [#2734](https://github.com/ucsd-progsys/liquidhaskell/pull/2734)
+- Better support for newtypes
+  [#2754](https://github.com/ucsd-progsys/liquidhaskell/pull/2754)
+  [#2755](https://github.com/ucsd-progsys/liquidhaskell/pull/2755)
+- Added experimental support to check the specifications of reflected
+  functions and measures.
+  [#2765](https://github.com/ucsd-progsys/liquidhaskell/pull/2765)
+- Reduce memory overhead when storing and loading LiquidHaskell specifications
+  [#2767](https://github.com/ucsd-progsys/liquidhaskell/pull/2767)
+- Expand type aliases in class measures and instance measures
+  [#2779](https://github.com/ucsd-progsys/liquidhaskell/pull/2779)
+- Allow holes for arguments with a higher-rank type
+  [#2785](https://github.com/ucsd-progsys/liquidhaskell/pull/2785)
+- Fix specifications of bytestring functions
+  [#2782](https://github.com/ucsd-progsys/liquidhaskell/pull/2782)
+- Fix specifications of div/mod/quot/rem
+  [#2786](https://github.com/ucsd-progsys/liquidhaskell/pull/2786)
+  [#2787](https://github.com/ucsd-progsys/liquidhaskell/pull/2787)
 
 ## 0.9.14.1.1 (2026-06-04)
 

@@ -9,8 +9,14 @@ If you're a LiquidHaskell **user** (or just curious), you probably want to go to
 
 ## Trying it from Hackage
 
-Assuming the [Z3](https://github.com/Z3Prover/z3) SMT solver version `4.15.1` or
-newer is installed and available in your `PATH`, you can run
+LiquidHaskell itself is installed and enabled by adding it as a dependency in
+your project's `.cabal` file. Then give the flag `-fplugin=LiquidHaskell` to
+`ghc` (more details in [the website](https://ucsd-progsys.github.io/liquidhaskell/install/)).
+
+You will need to have the [Z3](https://github.com/Z3Prover/z3) SMT solver
+version `4.15.1` or newer installed and available in your `PATH`.
+
+For using LiquidHaskell with no cabal package, you can try
 
 ```
 cabal install --lib liquidhaskell liquid-prelude liquid-vector --package-env . --force-reinstalls

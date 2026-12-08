@@ -1,4 +1,5 @@
 {-@ LIQUID "--reflection" @-} 
+{-@ LIQUID "--allow-unsafe-constructors" @-}
 
 {-# LANGUAGE RankNTypes     #-}
 {-# LANGUAGE GADTs          #-}

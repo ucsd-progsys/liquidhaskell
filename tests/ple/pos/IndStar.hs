@@ -5,6 +5,8 @@
 
 module IndStar where
 
+import Language.Haskell.Liquid.ProofCombinators ()
+
 type Rel a = a -> a -> Bool
 
 {-@ data Star [toNat] a where
@@ -38,6 +40,3 @@ data Star a where
 toNat :: Star a -> Int
 toNat (Refl _ _)       = 0
 toNat (Step _ _ _ _ s) = 1 + toNat s
-
-{-@ measure prop :: a -> b           @-}
-{-@ type Prop E = {v:_ | prop v = E} @-}

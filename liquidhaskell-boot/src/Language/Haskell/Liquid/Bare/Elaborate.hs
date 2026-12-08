@@ -40,6 +40,7 @@ import           Data.Char                      ( isUpper )
 import           GHC.Types.Name.Occurrence
 import qualified Liquid.GHC.API as Ghc
 import qualified Data.Maybe                    as Mb
+import qualified Control.Exception             as Ex
 
 -- TODO: make elaboration monadic so typeclass names are unified to something
 -- that is generated in advance. This can greatly simplify the implementation
@@ -483,7 +484,7 @@ elaborateSpecType' collect partialTp coreToLogic simplify t =
             noAnn
             hsExpr
             (hsTypeToHsSigWcType (specTypeToLHsType querySpecType))
-        eeWithLamsCore <- GM.elabRnExpr exprWithTySigs
+        (eeWithLamsCore, mbUnsolved) <- GM.elabRnExpr exprWithTySigs
         eeWithLamsCore' <- simplify eeWithLamsCore
         -- Preserve refinements on the surrounding signature arguments: they
         -- are the local assumptions under which the predicate occurs. Erase
@@ -508,6 +509,19 @@ elaborateSpecType' collect partialTp coreToLogic simplify t =
             else panic
               Nothing
               "Oops, Ghc gave back more/less binders than I expected"
+        -- A class constraint that the specification needs but that cannot be
+        -- satisfied, like a missing instance, leaves its dictionary unbound in
+        -- the logic. Then report the error of GHC about it.
+        --
+        -- Other unsolved constraints are fine. Using `==` for instance, produces
+        -- an error about unsolved constraints, but it does not introduce a
+        -- dictionary binding in the elaborated expression. And Liquid Haskell
+        -- doesn't want to elaborate `==` at the moment.
+        --
+        -- TODO: figure out why `==` doesn't introduce dictionary bindings.
+        case mbUnsolved of
+          Just err | any (F.isPrefixOfSym "$d") (F.syms eeWithLams) -> liftIO $ Ex.throwIO err
+          _ -> pure ()
         ret <- nonTrivialCont
           dictbs
           ( renameBinderCoerc (\x -> Mb.fromMaybe x (L.lookup x substTy'))

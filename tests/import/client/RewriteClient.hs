@@ -2,7 +2,6 @@ module RewriteClient where
 
 {-@ LIQUID "--reflection" @-}
 {-@ LIQUID "--ple" @-}
-{-@ LIQUID "--rw-termination-check" @-}
 
 import Prelude hiding ((++))
 

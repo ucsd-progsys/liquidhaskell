@@ -1,6 +1,7 @@
 {-# LANGUAGE GADTs #-}
 
 {-@ LIQUID "--reflection"  @-}
+{-@ LIQUID "--allow-unsafe-constructors" @-}
 
 module T1688Lib where
 
