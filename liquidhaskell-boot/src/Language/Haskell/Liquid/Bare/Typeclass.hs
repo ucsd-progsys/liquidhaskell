@@ -6,6 +6,7 @@
 module Language.Haskell.Liquid.Bare.Typeclass
   ( compileClasses
   , elaborateClassDcp
+  , MethodSpecSpans
   , makeClassAuxTypes
   -- , makeClassSelectorSigs
   )
@@ -180,11 +181,12 @@ classDeclToDataDecl cls refinedIds = DataDecl
 elaborateClassDcp
   :: (Ghc.CoreExpr -> F.Expr)
   -> (Ghc.CoreExpr -> Ghc.TcRn Ghc.CoreExpr)
+  -> MethodSpecSpans
   -> DataConP
   -> Ghc.TcRn (DataConP, DataConP)
-elaborateClassDcp coreToLg simplifier dcp = do
+elaborateClassDcp coreToLg simplifier spans dcp = do
   t' <- flip (zipWith addCoherenceOblig) prefts
-    <$> forM fts (elaborateSpecType coreToLg simplifier)
+    <$> forM (zip xs fts) (\(x, ft) -> atMethodSpec spans x (elaborateSpecType coreToLg simplifier ft))
   let ts' = elaborateMethod (F.symbol dc) (S.fromList $ map lhNameToResolvedSymbol xs) <$> t'
   pure
     ( dcp { dcpTyArgs = zip xs (stripPred <$> ts') }
@@ -309,12 +311,27 @@ renameTvs rename t
   = t
 
 
+-- | The source spans of the specifications of class methods, like the
+-- @x:a -> {v:Int | v == nat x + nat x}@ of
+--
+-- > {-@ double :: x:a -> {v:Int | v == nat x + nat x} @-}
+--
+-- GHC reports the errors in the specification of a method there, rather than
+-- at the class.
+type MethodSpecSpans = M.HashMap LHName Ghc.SrcSpan
+
+-- | Run an action at the span of the specification of a method, if there is
+-- one, so that GHC reports errors in the specification there.
+atMethodSpec :: MethodSpecSpans -> LHName -> Ghc.TcRn a -> Ghc.TcRn a
+atMethodSpec spans x = maybe id Ghc.setSrcSpan (M.lookup x spans)
+
 makeClassAuxTypes ::
      (SpecType -> Ghc.TcRn SpecType)
+  -> MethodSpecSpans
   -> [F.Located DataConP]
   -> [(Ghc.ClsInst, [Ghc.Var])]
   -> Ghc.TcRn [(Ghc.Var, LocSpecType)]
-makeClassAuxTypes elab dcps xs = Misc.concatMapM (makeClassAuxTypesOne elab) dcpInstMethods
+makeClassAuxTypes elab spans dcps xs = Misc.concatMapM (makeClassAuxTypesOne elab spans) dcpInstMethods
   where
     dcpInstMethods = do
       dcp <- dcps
@@ -327,11 +344,12 @@ makeClassAuxTypes elab dcps xs = Misc.concatMapM (makeClassAuxTypesOne elab) dcp
 
 makeClassAuxTypesOne ::
      (SpecType -> Ghc.TcRn SpecType)
+  -> MethodSpecSpans
   -> (F.Located DataConP, Ghc.ClsInst, [Ghc.Var])
   -> Ghc.TcRn [(Ghc.Var, LocSpecType)]
-makeClassAuxTypesOne elab (ldcp, inst, methods) =
+makeClassAuxTypesOne elab spans (ldcp, inst, methods) =
   forM methods $ \method -> do
-    let (headlessSig, preft) =
+    let (methodName, headlessSig, preft) =
           case L.lookup (mkSymbol method) yts' of
             Nothing ->
               impossible Nothing ("makeClassAuxTypesOne : unreachable?" ++ F.showpp (mkSymbol method) ++ " " ++ F.showpp yts)
@@ -347,9 +365,10 @@ makeClassAuxTypesOne elab (ldcp, inst, methods) =
             ptys .
           subst (zip clsTvs isSpecTys) $
           headlessSig
-    -- GHC reports errors in the method specifications at the class
+    -- GHC reports errors in the method specifications at the method, or else at
+    -- the class
     elaboratedSig  <- flip addCoherenceOblig preft <$>
-                        Ghc.setSrcSpan (GM.fSrcSpan ldcp) (elab fullSig)
+                        Ghc.setSrcSpan (GM.fSrcSpan ldcp) (atMethodSpec spans methodName (elab fullSig))
 
     let retSig =  mapExprReft (\_ -> substAuxMethod dfunSym methodsSet) (F.notracepp ("elaborated" ++ GM.showPpr method) elaboratedSig)
     let tysub  = F.notracepp "tysub" $ M.fromList $ zip (F.notracepp "newtype-vars" $ RT.allTyVars' (F.notracepp "new-type" retSig)) (F.notracepp "ghc-type-vars" (RT.allTyVars' ((F.notracepp "ghc-type" $ RT.ofType (Ghc.varType method)) :: SpecType)))
@@ -367,7 +386,7 @@ makeClassAuxTypesOne elab (ldcp, inst, methods) =
     dfunApped = F.mkEApp dfunSymL [F.eVar $ F.vv (Just i) | (i,_) <- zip [0,1..] predTys]
     prefts  = L.reverse . take (length yts) $ fmap (F.notracepp "prefts" . Just . flip MkUReft mempty . mconcat) preftss ++ repeat Nothing
     preftss = F.notracepp "preftss" $ (fmap.fmap) (uncurry (GM.coherenceObligToRefE dfunApped)) (GM.buildCoherenceOblig cls)
-    yts' = zip (fst <$> yts) (zip (snd <$> yts) prefts)
+    yts' = [ (y, (x, t, preft)) | ((x, y, t), preft) <- zip ytsWithNames prefts ]
     cls = Mb.fromJust . Ghc.tyConClass_maybe $ Ghc.dataConTyCon (dcpCon dcp)
     addCoherenceOblig  :: SpecType -> Maybe RReft -> SpecType
     addCoherenceOblig t Nothing = t
@@ -389,7 +408,8 @@ makeClassAuxTypesOne elab (ldcp, inst, methods) =
     -- Monoid.mappend, ...
     clsMethods = filter (\x -> GM.dropModuleNames (F.symbol x) `elem` fmap mkSymbol methods) $
       Ghc.classAllSelIds (Ghc.is_cls inst)
-    yts = [(lhNameToUnqualifiedSymbol y, t) | (y, t) <- dcpTyArgs dcp]
+    ytsWithNames = [(y, lhNameToUnqualifiedSymbol y, t) | (y, t) <- dcpTyArgs dcp]
+    yts = [(y, t) | (_, y, t) <- ytsWithNames]
     clsTvs = dcpFreeTyVars dcp
         -- copy/pasted from Bare/Class.hs
     subst [] t = t

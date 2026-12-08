@@ -1,5 +1,6 @@
 {-# LANGUAGE FlexibleContexts, UndecidableInstances #-}
 {-@ LIQUID "--expect-error-containing=Could not deduce" @-}
+{-@ LIQUID "--expect-error-containing=MissingInstanceInSpec.hs:18:14" @-}
 {-@ LIQUID "--typeclass" @-}
 module MissingInstanceInSpec where
 
