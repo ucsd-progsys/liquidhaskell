@@ -17,6 +17,7 @@ module Language.Haskell.Liquid.Bare.Elaborate
   ( fixExprToHsExpr
   , elaborateSpecType
   , elaborateSpecTypeWith
+  , LogicFunctions
   -- , buildSimplifier
   )
 where
@@ -30,14 +31,17 @@ import           Language.Haskell.Liquid.Types.Errors
 import           Language.Haskell.Liquid.Types.RType
 import           Language.Haskell.Liquid.Types.RTypeOp
 import           Language.Haskell.Liquid.Types.RefType
-                                                ( ofType )
+                                                ( ofType, toType )
 import qualified Data.List                     as L
 import qualified Data.HashMap.Strict           as M
 import qualified Data.HashSet                  as S
 import           Control.Monad.Free
+import           Control.Monad                  ( forM )
 
 import           Data.Char                      ( isUpper )
 import           GHC.Types.Name.Occurrence
+import           GHC.Types.Id                   ( mkLocalId )
+import           GHC.Tc.Utils.Env               ( tcExtendIdEnv )
 import qualified Liquid.GHC.API as Ghc
 import qualified Data.Maybe                    as Mb
 import qualified Control.Exception             as Ex
@@ -284,35 +288,80 @@ canonicalizeDictBinder bs (e', bs') = (renameDictBinder bs bs' e', bs)
     where tbl = F.notracepp "TBL" $ M.fromList (zip ds canonicalDs)
 
 elaborateSpecType
-  :: (CoreExpr -> F.Expr)
+  :: LogicFunctions
+  -> (CoreExpr -> F.Expr)
   -> (CoreExpr -> TcRn CoreExpr)
   -> SpecType
   -> TcRn SpecType
-elaborateSpecType coreToLogic simplifier t = GM.withWiredIn $ do
-  elaborateSpecTypeWith (\_ _ -> pure ()) coreToLogic simplifier t
+elaborateSpecType logicFunctions coreToLogic simplifier t =
+  elaborateSpecTypeWith logicFunctions (\_ _ -> pure ()) coreToLogic simplifier t
 
 -- | Elaborate a specification to make type class dictionaries explicit,
 -- and expose the Core expression generated for every non-trivial
 -- refinement together with its refined checking type.
 --
--- @elaborateSpecTypeWith collect coreToLogic simplify (x0:t0 -> ... -> v:tn)@ calls
+-- @elaborateSpecTypeWith fs collect coreToLogic simplify (x0:t0 -> ... -> v:tn)@ calls
 -- @collect et (\<env> -> ti')@ for each @i@, where @ti'@ is @ti@ with the
 -- refinement predicate replaced by @true@, @et@ is the elaborated Core
 -- expression of @\<env> -> ti@, and @env@ are the local bindings @xi@, @v@ in
 -- scope.
+--
+-- The refinements can use the functions @fs@ of the logic, even if they have
+-- no Haskell definition.
 elaborateSpecTypeWith
-  :: (CoreExpr -> SpecType -> TcRn ())
+  :: LogicFunctions
+  -> (CoreExpr -> SpecType -> TcRn ())
   -> (CoreExpr -> F.Expr)
   -> (CoreExpr -> TcRn CoreExpr)
   -> SpecType
   -> TcRn SpecType
-elaborateSpecTypeWith collect coreToLogic simplifier t = GM.withWiredIn $ do
-  (t', xs) <- elaborateSpecType' collect (pure ()) coreToLogic simplifier t
-  case xs of
-    _ : _ -> panic
-      Nothing
-      "elaborateSpecType: invariant broken. substitution list for dictionary is not completely consumed"
-    _ -> pure t'
+elaborateSpecTypeWith logicFunctions collect coreToLogic simplifier t =
+  GM.withWiredIn $ withLogicFunctions logicFunctions elaborate t
+ where
+  elaborate t0 = do
+    (t', xs) <- elaborateSpecType' collect (pure ()) coreToLogic simplifier t0
+    case xs of
+      _ : _ -> panic
+        Nothing
+        "elaborateSpecType: invariant broken. substitution list for dictionary is not completely consumed"
+      _ -> pure t'
+
+-- | Functions of the logic with their types, which refinements can use when
+-- they are elaborated, like uninterpreted measures. GHC knows nothing about
+-- them otherwise.
+type LogicFunctions = [(F.Symbol, SpecType)]
+
+-- | @withLogicFunctions fs elaborate t@ elaborates @t@ with the functions @fs@
+-- in the local environments of the renamer and the typechecker.
+--
+-- The names of these functions are usually qualified, but the renamer only
+-- finds local names that are unqualified. So each function is bound to an
+-- unqualified stand-in name, which replaces its name in @t@ during elaboration.
+-- Afterwards, the stand-in names and the variables of the stand-ins in the
+-- elaborated Core are replaced with the original names.
+withLogicFunctions
+  :: LogicFunctions
+  -> (SpecType -> TcRn SpecType)
+  -> SpecType
+  -> TcRn SpecType
+withLogicFunctions [] elaborate t = elaborate t
+withLogicFunctions fs elaborate t = do
+  standIns <- forM fs $ \(x, ft) -> do
+    u <- getUniqueM
+    let n = mkInternalName u (mkVarOcc (F.symbolString (standInSymbol x))) noSrcSpan
+    pure (x, mkLocalId n ManyTy (toType False ft))
+  let toStandIn = M.fromList [ (x, standInSymbol x) | (x, _) <- fs ]
+      fromStandIn = M.fromList $
+        [ (standInSymbol x, x) | (x, _) <- fs ] ++
+        [ (F.symbol v, x) | (x, v) <- standIns ]
+  t' <- tcExtendIdEnv (map snd standIns) $
+          elaborate (substSymbols toStandIn t)
+  pure (substSymbols fromStandIn t')
+ where
+  -- Starting with a lowercase letter, the stand-in is not taken to be
+  -- qualified, and it cannot be the name of a local binder in a refinement.
+  standInSymbol = F.mappendSym "logic$"
+  substSymbols m = fmap (F.substa (\x -> M.lookupDefault x x m))
 
 elaborateSpecType'
   :: (CoreExpr -> SpecType -> TcRn ())

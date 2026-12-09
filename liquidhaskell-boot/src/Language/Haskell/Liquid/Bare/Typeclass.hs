@@ -186,7 +186,7 @@ elaborateClassDcp
   -> Ghc.TcRn (DataConP, DataConP)
 elaborateClassDcp coreToLg simplifier spans dcp = do
   t' <- flip (zipWith addCoherenceOblig) prefts
-    <$> forM (zip xs fts) (\(x, ft) -> atMethodSpec spans x (elaborateSpecType coreToLg simplifier ft))
+    <$> forM (zip xs fts) (\(x, ft) -> atMethodSpec spans x (elaborateSpecType [] coreToLg simplifier ft))
   let ts' = elaborateMethod (F.symbol dc) (S.fromList $ map lhNameToResolvedSymbol xs) <$> t'
   pure
     ( dcp { dcpTyArgs = zip xs (stripPred <$> ts') }

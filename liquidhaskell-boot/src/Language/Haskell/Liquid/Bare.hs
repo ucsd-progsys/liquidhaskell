@@ -236,9 +236,10 @@ makeGhcSpec0 stratNames cfg ghcTyLookupEnv tcg instEnvs lenv localVars src lmap 
   -- the signature `sig`. Then we'll add the opaque reflections before we compute `sData` and al.
   let (dg1, measEnv0) = withDiagnostics $ makeMeasEnv      env tycEnv sigEnv       specs
   let (dg2, (specInstances, sig)) = withDiagnostics $ makeSpecSig stratNames cfg name mySpec iSpecs2 env sigEnv tycEnv measEnv0 (_giCbs src)
+  let logicFunctions = makeLogicFunctions measEnv0
   elaboratedSig <-
-    if allowTC then Bare.makeClassAuxTypes (elaborateSpecType coreToLg simplifier) methodSpecSpans datacons instMethods
-                              >>= elaborateSig sig
+    if allowTC then Bare.makeClassAuxTypes (elaborateSpecType logicFunctions coreToLg simplifier) methodSpecSpans datacons instMethods
+                              >>= elaborateSig logicFunctions sig
                else pure sig
   checkedSig <- if checkRefinements cfg then addRefinementChecks elaboratedSig else pure elaboratedSig
   let (dg3, refl)    = withDiagnostics $ makeSpecRefl src specs env name checkedSig tycEnv
@@ -347,14 +348,14 @@ makeGhcSpec0 stratNames cfg ghcTyLookupEnv tcg instEnvs lenv localVars src lmap 
              (CoreToLogic.coreToLogic ce) of
         Left msg -> panic Nothing (F.showpp msg)
         Right e -> e
-    elaborateSig si auxsig = do
+    elaborateSig logicFunctions si auxsig = do
       tySigs <-
         forM (gsTySigs si) $ \(x, t) ->
           if GM.isFromGHCReal x then
             pure (x, t)
           else do -- GHC reports errors in the specification at its location
                   t' <- Ghc.setSrcSpan (GM.fSrcSpan t) $
-                          traverse (elaborateSpecType coreToLg simplifier) t
+                          traverse (elaborateSpecType logicFunctions coreToLg simplifier) t
                   pure (x, t')
       -- things like len breaks the code
       -- asmsigs should be elaborated only if they are from the current module
@@ -388,7 +389,7 @@ makeGhcSpec0 stratNames cfg ghcTyLookupEnv tcg instEnvs lenv localVars src lmap 
             result <- if null (allTyVars (F.val signatureType))
               then TcMonad.tryTc $ IOEnv.tryAllM $ TcMonad.discardWarnings $ TcMonad.discardConstraints $
                 traverse_
-                  (elaborateSpecTypeWith (collect signatureType) coreToLg simplifier)
+                  (elaborateSpecTypeWith [] (collect signatureType) coreToLg simplifier)
                   signatureType
               else pure (Nothing, mempty)
             case result of
@@ -1551,6 +1552,20 @@ makeTycEnv1 env (tycEnv, datacons) coreToLg simplifier methodSpecSpans = do
     (classdcs, dcs) =
       L.partition
         (Ghc.isClassTyCon . Ghc.dataConTyCon . dcpCon . F.val) datacons
+
+-- | The measures that only exist in the logic, with their types. Refinements
+-- can use them together with type class methods, which requires elaborating
+-- the refinements with GHC.
+makeLogicFunctions :: Bare.MeasEnv -> LogicFunctions
+makeLogicFunctions measEnv =
+  [ (lhNameToResolvedSymbol x, msSort m)
+  | (lx, m) <- M.toList (measMap (Bare.meMeasureSpec measEnv))
+  , let x = val lx
+  , isLogicOnly x
+  ]
+  where
+    isLogicOnly (LHNResolved (LHRLogic (LogicName _ _ Nothing)) _) = True
+    isLogicOnly _ = False
 
 -- REBARE: formerly, makeGhcCHOP2
 -------------------------------------------------------------------------------------------

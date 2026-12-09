@@ -16,6 +16,9 @@
   method at that specification, instead of at the class
   [#2798](https://github.com/ucsd-progsys/liquidhaskell/issues/2798)
   [#2800](https://github.com/ucsd-progsys/liquidhaskell/pull/2800)
+- With `--typeclass`, allow refinements to use class methods together with
+  measures that only exist in the logic, such as uninterpreted measures
+  [#2791](https://github.com/ucsd-progsys/liquidhaskell/issues/2791)
 
 ## 0.9.14.1.1 (2026-06-04)
 
