@@ -128,14 +128,15 @@ mapFusion' _ _ xs = falseStream xs
 --
 -- EXPECTED: REJECT (COLEMMA ERROR: FINITE-PREFIX PROOF FAILURE).
 --
--- streamEq is a valid declared copredicate. However, the claimed
+-- streamEq is a valid copredicate. However, the claimed
 -- property is false: the streams differ at their first elements.
 --
--- The finite-prefix obligation therefore fails at depth k = 1.
+-- A finite prefix of depth 1 already exposes this mismatch.
+-- This explains the failed proof, but is not a requirement
+-- for the compiler to produce a specialized diagnostic.
 --
--- This distinguishes an invalid colemma proof from an invalid
--- colemma target. The target is valid, but its proof cannot
--- establish the required property.
+-- This distinguishes an invalid colemma proof from an
+-- invalid colemma target.
 --------------------------------------------------------------------------------
 
 {-@ colemma unequalHeads

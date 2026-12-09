@@ -1,3 +1,4 @@
+
 FPinProposedSyntax.hs:72:30: error:
     Termination Error
 FPinProposedSyntax.mapFusion
@@ -34,20 +35,11 @@ Invalid colemma target
 
 
 FPinProposedSyntax.hs:146:1: error:
-    Colemma Error
-FPinProposedSyntax.unequalHeads
-Finite-prefix proof obligation failed
+    The inferred type `{true}` is not a subtype of the expected
+    `{streamEq (SCons 0 xs) (SCons 1 xs)}`.
 
-    The target is a valid copredicate, but its
-    finite-prefix approximation cannot be established.
-
-    The obligation fails at prefix depth 1.
-
-    The first observed elements are unequal:
-      0 /= 1
-
-    The failed obligation originates from colemma
-    `unequalHeads`.
+    This obligation arises while checking the generated
+    finite-prefix proof for colemma `unequalHeads`.
 
     |
 146 | unequalHeads _ = ()
