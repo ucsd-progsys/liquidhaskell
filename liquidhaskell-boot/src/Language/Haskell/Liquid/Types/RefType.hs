@@ -1564,6 +1564,8 @@ typeSort tce = go
     go (TyVarTy tv)     = tyVarSort tv
     go (CastTy t _)     = go t
     go (LitTy (NumTyLit _)) = FInt
+    go (LitTy l@(StrTyLit _))
+      | l /= holeLit    = go (TyConApp listTyCon [TyConApp charTyCon []])
     go τ                = FObj (typeUniqueSymbol τ)
 
 tyConFTyCon :: TCEmb TyCon -> TyCon -> [Sort] -> Sort

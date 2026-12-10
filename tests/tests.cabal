@@ -1811,6 +1811,7 @@ executable unit-pos-3
                     , UnboxedTuplesAndTH
                     , UnboxedTuples
                     , UndecidedGuards
+                    , UnusedTypeLambda
                     , Unusedtyvars
                     , Variance2
                     , Vector00
