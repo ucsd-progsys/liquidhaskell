@@ -1,0 +1,140 @@
+
+FPinProposedSyntax.hs:72:30: error:
+    Termination Error
+FPinProposedSyntax.mapFusion
+No decreasing parameter
+
+    Recursive call operates on codata and cannot be
+    justified by structural termination.
+
+    Ordinary recursive proofs cannot use codata tails
+    as well-founded decreasing parameters.
+
+    Hint: Use `colemma` to establish this property
+    through finite-prefix induction.
+
+   |
+72 | mapFusion f g (SCons _ xs) = mapFusion f g xs
+   |                              ^^^^^^^^^^^^^^^^
+
+
+FPinProposedSyntax.hs:100:40: error:
+    Colemma Error
+FPinProposedSyntax.falseStream
+Invalid colemma target
+
+    The postcondition `{false}` is not a declared
+    copredicate.
+
+    A colemma must establish a valid copredicate
+    over codata.
+
+    |
+100 | {-@ colemma falseStream :: Stream a -> {false} @-}
+    |                                        ^^^^^^^
+
+
+FPinProposedSyntax.hs:146:1: error:
+    The inferred type `{true}` is not a subtype of the expected
+    `{streamEq (SCons 0 xs) (SCons 1 xs)}`.
+
+    This obligation arises while checking the generated
+    finite-prefix proof for colemma `unequalHeads`.
+
+    |
+146 | unequalHeads _ = ()
+    | ^^^^^^^^^^^^^^^^^^^
+
+
+FPinProposedSyntax.hs:181:37: error:
+    Termination Error
+FPinProposedSyntax.falseProp
+No decreasing parameter
+
+    Recursive call operates on the codata witness `p`.
+
+    Structural descent through a non-well-founded
+    codata witness cannot justify termination.
+
+    |
+181 | falseProp _ _ (EqRefl1 _ xs ys p) = falseProp xs ys p
+    |                                     ^^^^^^^^^^^^^^^^^
+
+
+FPinProposedSyntax.hs:213:18: error:
+    Termination Error
+FPinProposedSyntax.sameArgFalse
+No decreasing parameter
+
+    Recursive call uses the unchanged argument `x`.
+
+    The `reflect` annotation requires a total definition.
+    The recursive call does not establish termination.
+
+    |
+213 | sameArgFalse x = sameArgFalse x
+    |                  ^^^^^^^^^^^^^^
+
+
+FPinProposedSyntax.hs:235:17: error:
+    Productivity Error
+FPinProposedSyntax.filterStream
+Unguarded recursive call
+
+    The recursive call in the `otherwise` branch is not
+    guarded by a constructor of codata type `Stream`.
+
+    This branch can perform infinitely many recursive calls
+    without producing an output constructor.
+
+    Every potentially infinite recursive path must
+    establish constructor productivity.
+
+    |
+235 |   | otherwise = filterStream p xs
+    |                 ^^^^^^^^^^^^^^^^^
+
+
+FPinProposedSyntax.hs:253:8: error:
+    Copredicate Error
+FPinProposedSyntax.badCopredicate
+Non-monotone recursive occurrence
+
+    The recursive occurrence of `badCopredicate` appears
+    under Boolean negation.
+
+    Recursive occurrences in copredicates must appear
+    exclusively in positive positions.
+
+    |
+253 |   not (badCopredicate xs)
+    |        ^^^^^^^^^^^^^^^^^
+
+
+FPinProposedSyntax.hs:278:29: error:
+    Termination Error
+FPinProposedSyntax.slength
+No decreasing parameter
+
+    Recursive call operates on the tail of potentially
+    infinite codata `StreamWithEmpty`.
+
+    The function is not guaranteed to terminate for arbitrary
+    codata inputs.
+
+    Non-terminating functions cannot be reflected
+    as total logical functions.
+
+    |
+278 | slength (SConsE _ xs) = 1 + slength xs
+    |                             ^^^^^^^^^^
+
+
+Note:
+mapFusion' is rejected because it depends on the invalid
+colemma falseStream. No secondary diagnostic is emitted;
+the originating error is reported at falseStream.
+
+FivesUp is expected to be accepted. Its unguarded calls
+decrease the supplied termination metric, while calls
+beneath SCons are checked for productivity.
