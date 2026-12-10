@@ -18,6 +18,7 @@
   [#2800](https://github.com/ucsd-progsys/liquidhaskell/pull/2800)
 - Support GHC 9.14.2, which instantiates unconstrained type variables with
   `UnusedType` instead of `ZonkAny`
+  [#2804](https://github.com/ucsd-progsys/liquidhaskell/pull/2804)
 
 ## 0.9.14.1.1 (2026-06-04)
 
