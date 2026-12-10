@@ -41,6 +41,7 @@ import           Control.Monad                  ( forM )
 import           Data.Char                      ( isUpper )
 import           GHC.Types.Name.Occurrence
 import           GHC.Types.Id                   ( mkLocalId )
+import           GHC.Core.Type                  ( mkSpecForAllTys )
 import           GHC.Tc.Utils.Env               ( tcExtendIdEnv )
 import qualified Liquid.GHC.API as Ghc
 import qualified Data.Maybe                    as Mb
@@ -349,7 +350,7 @@ withLogicFunctions fs elaborate t = do
   standIns <- forM fs $ \(x, ft) -> do
     u <- getUniqueM
     let n = mkInternalName u (mkVarOcc (F.symbolString (standInSymbol x))) noSrcSpan
-    pure (x, mkLocalId n ManyTy (toType False ft))
+    pure (x, mkLocalId n ManyTy (logicFunctionType ft))
   let toStandIn = M.fromList [ (x, standInSymbol x) | (x, _) <- fs ]
       fromStandIn = M.fromList $
         [ (standInSymbol x, x) | (x, _) <- fs ] ++
@@ -362,6 +363,12 @@ withLogicFunctions fs elaborate t = do
   -- qualified, and it cannot be the name of a local binder in a refinement.
   standInSymbol = F.mappendSym "logic$"
   substSymbols m = fmap (F.substa (\x -> M.lookupDefault x x m))
+  -- 'toType' quantifies type variables visibly, as in @forall a -> t@, so GHC
+  -- would take the first argument of a polymorphic function to be a type.
+  -- Quantify them invisibly instead, as in @forall a. t@.
+  logicFunctionType ft =
+    let (tvs, body) = splitForAllTyCoVars (toType False ft)
+     in mkSpecForAllTys tvs body
 
 elaborateSpecType'
   :: (CoreExpr -> SpecType -> TcRn ())
