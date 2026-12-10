@@ -16,6 +16,10 @@
   method at that specification, instead of at the class
   [#2798](https://github.com/ucsd-progsys/liquidhaskell/issues/2798)
   [#2800](https://github.com/ucsd-progsys/liquidhaskell/pull/2800)
+- With `--typeclass`, allow refinements to use class methods together with
+  measures that only exist in the logic, such as uninterpreted measures
+  [#2791](https://github.com/ucsd-progsys/liquidhaskell/issues/2791)
+  [#2803](https://github.com/ucsd-progsys/liquidhaskell/pull/2803)
 - Support GHC 9.14.2, which instantiates unconstrained type variables with
   `UnusedType` instead of `ZonkAny`
   [#2804](https://github.com/ucsd-progsys/liquidhaskell/pull/2804)

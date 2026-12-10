@@ -2738,6 +2738,7 @@ executable typeclass-pos
                     , HK1
                     , HK2
                     , MethodPrefixP
+                    , UninterpretedMeasure
 
     build-depends:    base
                     , liquid-prelude
@@ -2756,6 +2757,8 @@ executable typeclass-neg
       buildable:      False
 
     other-modules:    ClassMethodWithoutTypeclass
+                    , UninterpretedMeasure
+                    , UninterpretedMeasurePoly
 
     build-depends:    base
                     , liquid-prelude
