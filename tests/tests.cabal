@@ -2757,6 +2757,7 @@ executable typeclass-neg
 
     other-modules:    ClassMethodWithoutTypeclass
                     , UninterpretedMeasure
+                    , UninterpretedMeasurePoly
 
     build-depends:    base
                     , liquid-prelude
