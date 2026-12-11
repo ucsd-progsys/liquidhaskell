@@ -2,7 +2,6 @@
 {-# LANGUAGE FlexibleInstances         #-}
 {-# LANGUAGE NoMonomorphismRestriction #-}
 {-# LANGUAGE UndecidableInstances      #-}
-{-# LANGUAGE DeriveGeneric             #-}
 {-# LANGUAGE OverloadedStrings         #-}
 {-# LANGUAGE ScopedTypeVariables       #-}
 
@@ -18,8 +17,9 @@ module Language.Haskell.Liquid.Parse.Expr (
   , Assoc (..), LayoutStack (..), Fixity (..), addOperatorP
   ) where
 
-import           Control.Monad (unless, void)
+import           Control.Monad (unless)
 import           Control.Monad.Combinators.Expr
+import           Data.Functor
 import qualified Data.IntMap.Strict          as IM
 import qualified Data.HashMap.Strict         as M
 import qualified Data.HashSet                as S
@@ -207,11 +207,11 @@ guardLayout = do
   stack <- gets layoutStack
   -- traceShow ("guardLayout", stack) $ pure ()
   case stack of
-    At i s    -> guardIndentLevel EQ i *> pure (modifyLayoutStack (const (After i (At i s))))
+    At i s    -> guardIndentLevel EQ i $> modifyLayoutStack (const (After i (At i s)))
       -- Note: above, we must really set the stack to 'After i (At i s)' explicitly.
       -- Otherwise, repeated calls to 'guardLayout' at the same column could push
       -- multiple 'After' entries on the stack.
-    After i _ -> guardIndentLevel GT i *> pure (pure ())
+    After i _ -> guardIndentLevel GT i $> pure ()
     _         -> pure (pure ())
 
 -- | Checks the current indentation level with respect to the
@@ -228,8 +228,8 @@ strictGuardLayout = do
   stack <- gets layoutStack
   -- traceShow ("strictGuardLayout", stack) $ pure ()
   case stack of
-    At i _    -> guardIndentLevel GT i *> pure ()
-    After i _ -> guardIndentLevel GT i *> pure ()
+    At i _    -> void $ guardIndentLevel GT i
+    After i _ -> void $ guardIndentLevel GT i
     _         -> pure ()
 
 
