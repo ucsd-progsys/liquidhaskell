@@ -27,6 +27,7 @@
   as for data types, and stop crashing on `{-@ newtype @-}` specifications of
   newtypes with type parameters
   [#2808](https://github.com/ucsd-progsys/liquidhaskell/issues/2808)
+  [#2812](https://github.com/ucsd-progsys/liquidhaskell/pull/2812)
 
 ## 0.9.14.1.1 (2026-06-04)
 
