@@ -153,7 +153,7 @@ import qualified GHC.Data.Strict as Strict
 -- sure that LH inserts the appropriate predicates from measures and from the
 -- refinement types of the newtype's representation where there is a binding to
 -- a value of a newtype. This is done with invariants
--- ('Language.Haskell.Liquid.Bare.makeNewtypeInvariants').
+-- ('Language.Haskell.Liquid.Bare.makeNewTypeInvariants').
 
 --------------------------------------------------------------------------------
 -- | Constraint Generation: Toplevel -------------------------------------------
@@ -1031,13 +1031,22 @@ unRRTy t              = t
 castTy  :: CGEnv -> Type -> CoreExpr -> Coercion -> CG SpecType
 castTy' :: CGEnv -> Type -> CoreExpr -> CG SpecType
 --------------------------------------------------------------------------------
-castTy γ t e (AxiomCo ca _)
+castTy γ t e co
+  | Just tc <- newTypeUnwrap co
   = do
-    msp <- case isNewtypeAxiomRule_maybe ca of
-      Just (tc, _) -> lookupNewType tc
-      _ -> return Nothing
-    sp <- castTy' γ t e
-    return (fromMaybe sp msp)
+      -- A newtype unwrap is, logically, the selection of the field. We type it
+      -- as the field of the constructor at the type arguments of @e@, so the
+      -- refinements on those arguments are kept as in the @data@ case (#2808).
+      targs <- newTypeArgs γ tc e
+      msp <- lookupNewType tc
+      case msp of
+        Just sp -> return (instantiateNewType sp (fst targs))
+        Nothing -> do
+          mft <- newTypeFieldType γ tc targs
+          case mft of
+            Just ft | Ghc.eqType (toType False ft) (Ghc.expandTypeSynonyms t)
+              -> castTyFrom γ ft t e
+            _ -> castTy' γ t e
 
 castTy γ t e (SymCo (AxiomCo ca _))
   | Just (tc, _) <- isNewtypeAxiomRule_maybe ca
@@ -1045,7 +1054,8 @@ castTy γ t e (SymCo (AxiomCo ca _))
       -- When the user gave an explicit @{-@ newtype … @-}@ spec, we must also
       -- check the representation @e@ against the declared field invariant.
       mtc <- lookupNewType tc
-      forM_ mtc $ cconsE γ e
+      let targs = maybe [] (map ofType . snd) (Ghc.splitTyConApp_maybe t)
+      forM_ mtc $ cconsE γ e . (`instantiateNewType` targs)
       -- A newtype wrap is, logically, the constructor applied to @e@. Whenever
       -- possible we type it as that constructor application ('castTyNewtypeWrap')
       -- the same as in the @data@ case.
@@ -1055,6 +1065,15 @@ castTy γ t e (SymCo (AxiomCo ca _))
 
 castTy γ t e _
   = castTy' γ t e
+
+-- | The newtype unwrapped by a coercion @NT ts ~ Rep@, if it is one. When
+-- possible, GHC eta-reduces the axiom of a newtype (e.g. @NT ~ []@ for
+-- @newtype NT a = NT [a]@) and applies it to the remaining type arguments
+-- with 'AppCo'.
+newTypeUnwrap :: Coercion -> Maybe Ghc.TyCon
+newTypeUnwrap (AxiomCo ca _) = fst <$> isNewtypeAxiomRule_maybe ca
+newTypeUnwrap (AppCo co _)   = newTypeUnwrap co
+newTypeUnwrap _              = Nothing
 
 -- | A @newtype@ /wrap/ cast @e |> Sym (Rep ~ NT)@ is, logically, the newtype
 -- constructor applied to @e@. We type the equivalent constructor application
@@ -1071,9 +1090,15 @@ castTyNewtypeWrap γ τ e dc
   = castTy' γ τ e
 
 
-castTy' γ τ (Var x)
+castTy' γ τ e
   = do t0 <- trueTy (typeclass (getConfig γ)) τ
-       tx <- varRefType γ x
+       castTyFrom γ t0 τ e
+
+-- | Like 'castTy'', but starts from the given type for the result of the cast
+-- instead of an unrefined one.
+castTyFrom :: CGEnv -> SpecType -> Type -> CoreExpr -> CG SpecType
+castTyFrom γ t0 τ (Var x)
+  = do tx <- varRefType γ x
        let t = mergeCastTys t0 tx
        let ce = if typeclass (getConfig γ) then F.expr x
                   else eCoerc (typeSort (emb γ) $ Ghc.expandTypeSynonyms $ varType x)
@@ -1084,11 +1109,51 @@ castTy' γ τ (Var x)
          | s == t    = e
          | otherwise = F.ECoerc s t e
 
-castTy' γ t (Tick _ e)
-  = castTy' γ t e
+castTyFrom γ t0 τ (Tick _ e)
+  = castTyFrom γ t0 τ e
 
-castTy' _ _ e
+castTyFrom _ _ _ e
   = panic Nothing $ "castTy cannot handle expr " ++ GM.showPpr e
+
+-- | The type arguments of the newtype @tc@ in the type of @e@, which is a
+-- value of the newtype. If @e@ is a variable whose refined type is an
+-- application of @tc@, the arguments keep their refinements.
+newTypeArgs :: CGEnv -> Ghc.TyCon -> CoreExpr -> CG ([SpecType], [SpecProp])
+newTypeArgs γ tc e = do
+  mt <- traverse (varRefType γ) (castVar e)
+  return $ case mt of
+    Just (RApp c ts rs _) | rtc_tc c == tc -> (ts, rs)
+    _ -> (ofType <$> maybe [] snd (Ghc.splitTyConApp_maybe (exprType e)), [])
+  where
+    castVar (Var x)    = Just x
+    castVar (Tick _ x) = castVar x
+    castVar _          = Nothing
+
+-- | The type of the field of the newtype @tc@ at the given type arguments,
+-- taken from the type of its data constructor, as 'unfoldR' does for a @case@
+-- on a @data@ type.
+newTypeFieldType :: CGEnv -> Ghc.TyCon -> ([SpecType], [SpecProp]) -> CG (Maybe SpecType)
+newTypeFieldType γ tc (ts, rs)
+  | Just dc <- Ghc.tyConSingleDataCon_maybe tc
+  = do
+      tdc <- γ ??= Ghc.dataConWorkId dc >>= refreshVV
+      let (αs, _, _) = bkUniv tdc
+      return $ if length αs /= length ts then Nothing else
+        case safeBkArrow (defaultPvs (instantiatePvs (instantiateTys tdc ts) (reverse rs))) of
+          ((_, _, [ft], _), _) -> Just ft
+          _                    -> Nothing
+  | otherwise
+  = return Nothing
+
+-- | The type in a @{-@ newtype @-}@ spec is quantified over the type
+-- parameters of the newtype ('Language.Haskell.Liquid.Bare.makeNewType').
+-- This instantiates it at the given type arguments.
+instantiateNewType :: SpecType -> [SpecType] -> SpecType
+instantiateNewType t ts
+  | length ts <= length αs = instantiateTys t ts
+  | otherwise              = t
+  where
+    (αs, _, _) = bkUniv t
 
 
 {-

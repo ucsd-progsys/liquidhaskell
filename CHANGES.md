@@ -23,6 +23,10 @@
 - Support GHC 9.14.2, which instantiates unconstrained type variables with
   `UnusedType` instead of `ZonkAny`
   [#2804](https://github.com/ucsd-progsys/liquidhaskell/pull/2804)
+- Keep the refinements on the type arguments of a newtype when unwrapping it,
+  as for data types, and stop crashing on `{-@ newtype @-}` specifications of
+  newtypes with type parameters
+  [#2808](https://github.com/ucsd-progsys/liquidhaskell/issues/2808)
 
 ## 0.9.14.1.1 (2026-06-04)
 
