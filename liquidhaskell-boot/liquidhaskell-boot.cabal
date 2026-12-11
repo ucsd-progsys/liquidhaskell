@@ -80,6 +80,7 @@ library
                       Language.Haskell.Liquid.Misc
                       Language.Haskell.Liquid.Name.LogicNameEnv
                       Language.Haskell.Liquid.Parse
+                      Language.Haskell.Liquid.Parse.Expr
                       Language.Haskell.Liquid.Termination.Structural
                       Language.Haskell.Liquid.Transforms.ANF
                       Language.Haskell.Liquid.Transforms.CoreToLogic
@@ -155,6 +156,7 @@ library
                     , mtl                  >= 2.1
                     , githash
                     , megaparsec           >= 8
+                    , parser-combinators
                     , pretty               >= 1.1
                     , split
                     , syb                  >= 0.4.4

@@ -51,7 +51,7 @@ import           Language.Haskell.Liquid.Types.Types
 import           Language.Haskell.Liquid.Types.Variance
 import qualified Language.Haskell.Liquid.Misc           as Misc
 import qualified Language.Haskell.Liquid.Measure        as Measure
-import           Language.Fixpoint.Parse                hiding (Parser, dataDeclP, refBindP, refP, refDefP, parseTest')
+import           Language.Haskell.Liquid.Parse.Expr
 import qualified Liquid.GHC.API                         as GHC
 
 import Control.Monad.State
