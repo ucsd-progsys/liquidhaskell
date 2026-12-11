@@ -1298,7 +1298,12 @@ makeNewType env sigEnv name d = do
   where
     tcName                    = tycName d
     lst                       = Bare.cookSpecType env sigEnv name Bare.GenTV bt
-    bt                        = getTy tcName (tycSrcPos d) (Mb.fromMaybe [] (tycDCons d))
+    -- The type of the field is quantified over the type parameters of the
+    -- newtype, in order, so it can be instantiated at the type arguments of
+    -- the newtype ('Language.Haskell.Liquid.Constraint.Generate.castTy').
+    bt                        = quantify <$> getTy tcName (tycSrcPos d) (Mb.fromMaybe [] (tycDCons d))
+    quantify t                = foldr forAll t (tycTyVars d)
+    forAll a t                = RAllT (makeRTVar (bTyVar (F.dummyLoc a))) t (MkUReft F.trueReft (Pr []))
     getTy _ l [c]
       | [(_, t)] <- dcFields c = Loc l l t
     getTy n l _                = Ex.throw (mkErr n l)

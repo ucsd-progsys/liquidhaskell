@@ -359,7 +359,7 @@ import GHC.Core.TyCo.Rep              as Ghc
     ( Coercion
     , FunTyFlag(FTF_T_T, FTF_C_T)
     , ForAllTyFlag(Required)
-    , Coercion (AxiomCo, SymCo)
+    , Coercion (AppCo, AxiomCo, SymCo)
     , TyLit(CharTyLit, NumTyLit, StrTyLit)
     , Type
         ( AppTy
