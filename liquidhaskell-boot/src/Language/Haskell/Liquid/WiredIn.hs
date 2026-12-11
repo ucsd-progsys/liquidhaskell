@@ -123,6 +123,8 @@ wiredTheorySortedSyms =
       , "FF_add"
       , "FF_mul"
 
+      , "lfDiv"
+      , "lfMod"
       , "strLen"
       , "subString"
       , "strConcat"
