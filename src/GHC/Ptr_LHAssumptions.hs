@@ -22,6 +22,4 @@ assume plusPtr :: base:(PtrV a)
 assume minusPtr :: q:(PtrV a)
                  -> p:{v:(PtrV b) | pbase v == pbase q && plen v >= plen q}
                  -> {v:Nat | v == plen p - plen q}
-
-measure deref     :: Ptr a -> a
 @-}

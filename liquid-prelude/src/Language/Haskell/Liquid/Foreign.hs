@@ -53,10 +53,6 @@ fpLen = undefined
 pLen :: Ptr a -> Int
 pLen = undefined
 
-{-@ deref :: p:Ptr a -> {v:a | v = (deref p)} @-}
-deref :: Ptr a -> a
-deref = undefined
-
 {-@ eqPtr :: p:PtrV a
           -> q:{v:PtrV a | (((pbase v) = (pbase p)) && ((plen v) <= (plen p)))}
           -> {v:Bool | (v <=> ((plen p) = (plen q)))}
