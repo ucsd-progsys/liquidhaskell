@@ -221,7 +221,7 @@ makeGhcSpec0
 makeGhcSpec0 stratNames cfg ghcTyLookupEnv tcg instEnvs lenv localVars src lmap bareSpec dependencySpecs = do
   globalRdrEnv <- Ghc.tcg_rdr_env <$> Ghc.getGblEnv
   -- build up environments
-  tycEnv <- makeTycEnv1 env (tycEnv0, datacons) coreToLg simplifier methodSpecSpans
+  tycEnv <- makeTycEnv1 env (tycEnv0, datacons) coreToLg simplifier methodSpecSpans logicFunctions
   let tyi      = Bare.tcTyConMap   tycEnv
   let sigEnv   = makeSigEnv  embs tyi (_gsExports src) rtEnv
   -- This spec is used to add lifted measures.
@@ -236,10 +236,9 @@ makeGhcSpec0 stratNames cfg ghcTyLookupEnv tcg instEnvs lenv localVars src lmap 
   -- the signature `sig`. Then we'll add the opaque reflections before we compute `sData` and al.
   let (dg1, measEnv0) = withDiagnostics $ makeMeasEnv      env tycEnv sigEnv       specs
   let (dg2, (specInstances, sig)) = withDiagnostics $ makeSpecSig stratNames cfg name mySpec iSpecs2 env sigEnv tycEnv measEnv0 (_giCbs src)
-  let logicFunctions = makeLogicFunctions measEnv0
   elaboratedSig <-
     if allowTC then Bare.makeClassAuxTypes (elaborateSpecType logicFunctions coreToLg simplifier) methodSpecSpans datacons instMethods
-                              >>= elaborateSig logicFunctions sig
+                              >>= elaborateSig sig
                else pure sig
   checkedSig <- if checkRefinements cfg then addRefinementChecks elaboratedSig else pure elaboratedSig
   let (dg3, refl)    = withDiagnostics $ makeSpecRefl src specs env name checkedSig tycEnv
@@ -348,7 +347,7 @@ makeGhcSpec0 stratNames cfg ghcTyLookupEnv tcg instEnvs lenv localVars src lmap 
              (CoreToLogic.coreToLogic ce) of
         Left msg -> panic Nothing (F.showpp msg)
         Right e -> e
-    elaborateSig logicFunctions si auxsig = do
+    elaborateSig si auxsig = do
       tySigs <-
         forM (gsTySigs si) $ \(x, t) ->
           if GM.isFromGHCReal x then
@@ -430,6 +429,13 @@ makeGhcSpec0 stratNames cfg ghcTyLookupEnv tcg instEnvs lenv localVars src lmap 
     lSpec0   = makeLiftedSpec0 cfg src embs lmap mySpec0
     embs     = makeEmbeds          src ghcTyLookupEnv (mySpec0 : map snd dependencySpecs)
     dm       = Bare.tcDataConMap tycEnv0
+    -- The specifications of class methods are elaborated before the measure
+    -- environment exists, so the measures are taken from the specs here.
+    -- Errors in them are reported when the measure environment is built.
+    logicFunctions =
+      either (const []) (makeLogicFunctions . mconcat) $
+        mapM (Bare.makeMeasureSpec env sigEnv0 name) (M.toList (M.insert name mySpec2 iSpecs2))
+    sigEnv0  = makeSigEnv embs (Bare.tcTyConMap tycEnv0) (_gsExports src) rtEnv
     (dg0, datacons, tycEnv0) = makeTycEnv0   cfg name env embs mySpec2 iSpecs2
     env      = Bare.makeEnv cfg ghcTyLookupEnv dataConIds tcg instEnvs localVars src lmap ((name, bareSpec) : dependencySpecs)
     -- check barespecs
@@ -1538,13 +1544,14 @@ makeTycEnv1 ::
   -> (Ghc.CoreExpr -> F.Expr)
   -> (Ghc.CoreExpr -> Ghc.TcRn Ghc.CoreExpr)
   -> Bare.MethodSpecSpans
+  -> LogicFunctions
   -> Ghc.TcRn Bare.TycEnv
-makeTycEnv1 env (tycEnv, datacons) coreToLg simplifier methodSpecSpans = do
+makeTycEnv1 env (tycEnv, datacons) coreToLg simplifier methodSpecSpans logicFunctions = do
   -- fst for selector generation, snd for dataconsig generation
   -- GHC reports errors in the method specifications at the method, or else at
   -- the class
   lclassdcs <- forM classdcs $ \ldc ->
-    Ghc.setSrcSpan (GM.fSrcSpan ldc) $ traverse (Bare.elaborateClassDcp coreToLg simplifier methodSpecSpans) ldc
+    Ghc.setSrcSpan (GM.fSrcSpan ldc) $ traverse (Bare.elaborateClassDcp logicFunctions coreToLg simplifier methodSpecSpans) ldc
   let recSelectors = Bare.makeRecordSelectorSigs env (dcs ++ (fmap . fmap) snd lclassdcs)
   pure $
     tycEnv {Bare.tcSelVars = recSelectors, Bare.tcDataCons = F.val <$> ((fmap . fmap) fst lclassdcs ++ dcs )}
@@ -1556,10 +1563,10 @@ makeTycEnv1 env (tycEnv, datacons) coreToLg simplifier methodSpecSpans = do
 -- | The measures that only exist in the logic, with their types. Refinements
 -- can use them together with type class methods, which requires elaborating
 -- the refinements with GHC.
-makeLogicFunctions :: Bare.MeasEnv -> LogicFunctions
-makeLogicFunctions measEnv =
+makeLogicFunctions :: Ms.MSpec SpecType Ghc.DataCon -> LogicFunctions
+makeLogicFunctions measures =
   [ (lhNameToResolvedSymbol x, msSort m)
-  | (lx, m) <- M.toList (measMap (Bare.meMeasureSpec measEnv))
+  | (lx, m) <- M.toList (measMap measures)
   , let x = val lx
   , isLogicOnly x
   ]

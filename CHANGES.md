@@ -20,6 +20,9 @@
   measures that only exist in the logic, such as uninterpreted measures
   [#2791](https://github.com/ucsd-progsys/liquidhaskell/issues/2791)
   [#2803](https://github.com/ucsd-progsys/liquidhaskell/pull/2803)
+- With `--typeclass`, allow the specifications of class methods to use measures
+  that only exist in the logic too
+  [#2791](https://github.com/ucsd-progsys/liquidhaskell/issues/2791)
 - Support GHC 9.14.2, which instantiates unconstrained type variables with
   `UnusedType` instead of `ZonkAny`
   [#2804](https://github.com/ucsd-progsys/liquidhaskell/pull/2804)
