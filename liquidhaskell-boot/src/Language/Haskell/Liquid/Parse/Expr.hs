@@ -802,11 +802,8 @@ initOpTable :: OpTable
 initOpTable = IM.empty
 
 -- | Built-in operator table, extended with the given extra operators.
---
--- The division-like operators differ between front-ends, so they are passed
--- in: see 'fixpointOps' for the fixpoint CLI default.
-bops :: [Fixity] -> OpTable
-bops extraOps = List.foldl' (flip addOperator) initOpTable (builtinOps ++ extraOps)
+bops :: OpTable
+bops = List.foldl' (flip addOperator) initOpTable builtinOps
   where
     -- Built-in Haskell operators, see https://www.haskell.org/onlinereport/decls.html#fixity
     builtinOps :: [Fixity]
@@ -815,6 +812,8 @@ bops extraOps = List.foldl' (flip addOperator) initOpTable (builtinOps ++ extraO
                  , FInfix  (Just 6) "-"   (Just $ const $ EBin Minus) AssocLeft
                  , FInfix  (Just 6) "+"   (Just $ const $ EBin Plus)  AssocLeft
                  , FInfix  (Just 9) "."   Nothing                     AssocRight
+                 , FInfix (Just 7) "/"   (Just $ const $ EBin Div) AssocLeft
+                 , FInfix (Just 5) "mod" (Just $ const $ EBin Mod) AssocLeft -- Haskell gives mod 7
                 --  --
                  , FInfix  (Just 4) "=="  (Just $ const $ PAtom Eq)  AssocNone
                  , FInfix  (Just 4) "="   (Just $ const $ PAtom Eq)  AssocNone
@@ -834,13 +833,6 @@ bops extraOps = List.foldl' (flip addOperator) initOpTable (builtinOps ++ extraO
                  , FInfix  (Just 1) "<=>" (Just $ const PIff) AssocRight
                  , FPrefix (Just 9) "~"   (Just $ const PNot)
                  ]
-
--- | Division-like operators used by the fixpoint front-end: infix @/@ is
--- integer division and infix @mod@ is modulus.
-fixpointOps :: [Fixity]
-fixpointOps = [ FInfix (Just 7) "/"   (Just $ const $ EBin Div) AssocLeft
-              , FInfix (Just 5) "mod" (Just $ const $ EBin Mod) AssocLeft -- Haskell gives mod 7
-              ]
 
 -- | Parser for function applications.
 funAppP :: Parser ExprL
@@ -1095,7 +1087,7 @@ integerP =
 -- | Parse via the given parser, and obtain the rest of the input
 -- | Initial parser state.
 initPState :: PState
-initPState = PState { fixityTable = bops fixpointOps
+initPState = PState { fixityTable = bops
                            , empList     = Nothing
                            , singList    = Nothing
                            , fixityOps   = []
