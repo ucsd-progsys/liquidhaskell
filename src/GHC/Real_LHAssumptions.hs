@@ -21,23 +21,21 @@ class (Real a, Enum a) => Integral a where
   quot :: x:a -> y:{v:a | v /= 0} -> {v:a | v = quot x y}
   rem :: x:a -> y:{v:a | v /= 0} -> {v:a | v = rem x y}
 
-  // we cannot use the mod function unqualified because the parser regards it as
-  // the infix liquid-fixpoint operator, so we have to use GHC.Real.mod instead.
-  mod :: x:a -> y:{v:a | v /= 0} -> {v:a | v = GHC.Real.mod x y}
+  mod :: x:a -> y:{v:a | v /= 0} -> {v:a | v = mod x y}
 
   div :: x:a -> y:{v:a | v /= 0} -> {v:a | v = div x y }
   quotRem :: x:a -> y:{v:a | v /= 0} -> ( {v:a | v = quot x y}
                                         , {v:a | v = rem x y}
                                         )
   divMod :: x:a -> y:{v:a | v /= 0} -> ( {v:a | v = div x y}
-                                       , {v:a | v = GHC.Real.mod x y}
+                                       , {v:a | v = mod x y}
                                        )
   toInteger :: x:a -> {v:Integer | v = x}
 
 define div x y        = if y > 0 then lfDiv x y else -(lfDiv (- x) y)
-define mod x y        = if y > 0 then x mod y else -((- x) mod y)
+define mod x y        = if y > 0 then lfMod x y else -(lfMod (- x) y)
 define quot x y       = if x >= 0 then lfDiv x y else -(lfDiv (- x) y)
-define rem x y        = if x >= 0 then x mod y else -((- x) mod y)
+define rem x y        = if x >= 0 then lfMod x y else -(lfMod (- x) y)
 define fromIntegral x = (x)
 
 @-}

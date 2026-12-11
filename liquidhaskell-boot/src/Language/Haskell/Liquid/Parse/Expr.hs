@@ -356,7 +356,6 @@ reservedNames = S.fromList
   , "UNSAT"
   , "true"
   , "false"
-  , "mod"
   , "data"
   , "Bexp"
   -- , "True"
@@ -813,7 +812,6 @@ bops = List.foldl' (flip addOperator) initOpTable builtinOps
                  , FInfix  (Just 6) "+"   (Just $ const $ EBin Plus)  AssocLeft
                  , FInfix  (Just 9) "."   Nothing                     AssocRight
                  , FInfix (Just 7) "/"   (Just $ const $ EBin RDiv) AssocLeft
-                 , FInfix (Just 5) "mod" (Just $ const $ EBin Mod) AssocLeft -- Haskell gives mod 7
                 --  --
                  , FInfix  (Just 4) "=="  (Just $ const $ PAtom Eq)  AssocNone
                  , FInfix  (Just 4) "="   (Just $ const $ PAtom Eq)  AssocNone
