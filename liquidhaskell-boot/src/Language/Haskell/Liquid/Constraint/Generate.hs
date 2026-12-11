@@ -202,13 +202,22 @@ checkStratCtors env sSpc dataCtors = do
   let ctors = S.fromList $ M.keys $ F.seBinds $ constEnv env
   let sigCtors = filter (isStrat . fst) $ gsTySigs sSpc
       sigNames = map (hack . varName . fst) sigCtors
-      declCtors = [ c | c@(x, _) <- dataCtors, isStrat x, hack (varName x) `notElem` sigNames ]
+      -- A constructor can be refined both with a signature and in a data
+      -- declaration, and then it has both types. Without a data declaration,
+      -- the type in 'dataCtors' has no index, and only the signature is checked.
+      declCtors =
+        [ c
+        | c@(x, t) <- dataCtors
+        , isStrat x
+        , hack (varName x) `notElem` sigNames || hasStratIndex (val t)
+        ]
   forM_ (sigCtors ++ declCtors) $ uncurry $ checkCtor ctors
   where
     -- (Alecs): For some reason it can't see that they are the same
     -- GHC name, probably is due to some worker wrapper shenannigans
     hack = occNameString . nameOccName
     isStrat nm = hack (varName nm) `elem` map hack (gsStratCtos sSpc)
+    hasStratIndex = isJust . getStratIndex . ur_reft . rt_reft . snd . uncurryPi
 
 uncurryPi :: SpecType -> ([SpecType], SpecType)
 uncurryPi (RFun _ _ dom cod _) = first (dom :) $ uncurryPi cod
