@@ -290,6 +290,7 @@ import GHC.Core.Coercion              as Ghc
     , coercionKind
     , isCoVar
     , mkRepReflCo
+    , splitForAllCo_ty_maybe
     )
 import GHC.Core.Coercion.Axiom        as Ghc
     ( coAxiomTyCon

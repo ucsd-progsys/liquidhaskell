@@ -1047,8 +1047,8 @@ castTy γ t e co
             Just ft -> castTyFrom γ ft t e
             Nothing -> castTy' γ t e
 
-castTy γ t e (SymCo (AxiomCo ca _))
-  | Just (tc, _) <- isNewtypeAxiomRule_maybe ca
+castTy γ t e co
+  | Just tc <- newTypeWrap co
   = do
       -- When the user gave an explicit @{-@ newtype … @-}@ spec, we must also
       -- check the representation @e@ against the declared field invariant.
@@ -1062,6 +1062,15 @@ castTy γ t e (SymCo (AxiomCo ca _))
         Just dc -> castTyNewtypeWrap γ t e dc
         Nothing -> castTy' γ t e
 
+-- A polymorphic value can be wrapped all at once, as in
+-- @empty = [] |> (forall a. Sym (N:NT <a>))@ for @empty :: forall a. NT a@.
+-- We check it as the equivalent @/\a. ([] \@a) |> Sym (N:NT <a>)@, so the
+-- wrap is checked like any other (#2813).
+castTy γ _ e co
+  | Just (α, _, _, _, co') <- Ghc.splitForAllCo_ty_maybe co
+  , Just _ <- newTypeWrap co'
+  = consE γ (Lam α (Cast (App e (Type (Ghc.mkTyVarTy α))) co'))
+
 castTy γ t e _
   = castTy' γ t e
 
@@ -1073,6 +1082,14 @@ newTypeUnwrap :: Coercion -> Maybe Ghc.TyCon
 newTypeUnwrap (AxiomCo ca _) = fst <$> isNewtypeAxiomRule_maybe ca
 newTypeUnwrap (AppCo co _)   = newTypeUnwrap co
 newTypeUnwrap _              = Nothing
+
+-- | The newtype wrapped by a coercion @Rep ~ NT ts@, if it is one. As in
+-- 'newTypeUnwrap', the axiom may be eta-reduced and applied with 'AppCo',
+-- either before or after it is flipped with 'SymCo'.
+newTypeWrap :: Coercion -> Maybe Ghc.TyCon
+newTypeWrap (SymCo co)   = newTypeUnwrap co
+newTypeWrap (AppCo co _) = newTypeWrap co
+newTypeWrap _            = Nothing
 
 -- | A @newtype@ /wrap/ cast @e |> Sym (Rep ~ NT)@ is, logically, the newtype
 -- constructor applied to @e@. We type the equivalent constructor application
