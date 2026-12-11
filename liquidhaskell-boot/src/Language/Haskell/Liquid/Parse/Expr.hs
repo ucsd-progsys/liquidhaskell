@@ -7,14 +7,15 @@
 {-# LANGUAGE ScopedTypeVariables       #-}
 
 module Language.Haskell.Liquid.Parse.Expr (
-    ParserV, ParseableV (..)
+    Parser
   , bindP, block, colon, condIdR, dot, explicitCommaBlock, exprP, fTyConP
   , freshIntP, funAppP, indentedLine, initPState, isNotReserved, isSmall
   , lexeme, locInfixSymbolP, locLexeme, locLowerIdP, locNatural, locReserved
   , locStringLiteral, locSymbolP, locUpperIdP, located, lowerIdP, parens
   , popLayout, predP, qualifierP, refaP
   , reserved, semi, setLayout, sortP, spaces, sym, symbolP, upperIdP
-  , reservedOp, brackets, angles, braces, comma, dcolon, PStateV (..), Assoc (..), LayoutStack (..), Fixity (..), addOperatorP
+  , reservedOp, brackets, angles, braces, comma, dcolon, PState (..)
+  , Assoc (..), LayoutStack (..), Fixity (..), addOperatorP
   ) where
 
 import           Control.Monad (unless, void)
@@ -91,7 +92,8 @@ import Control.Monad.State
 -- Note that this is in deviation from what the old LH parser did,
 -- but I think that was plainly wrong.
 
-type ParserV v = StateT (PStateV v) (Parsec Void String)
+type Parser = StateT PState (Parsec Void String)
+type ExprL = ExprV LocSymbol
 
 -- | The parser state.
 --
@@ -106,16 +108,16 @@ type ParserV v = StateT (PStateV v) (Parsec Void String)
 --
 -- Finally, we keep track of the layout stack.
 --
-data PStateV v = PState { fixityTable :: OpTable v
-                     , fixityOps   :: [Fixity v]
+data PState = PState { fixityTable :: OpTable
+                     , fixityOps   :: [Fixity]
                       -- | An expression to use whenever an empty list is parsed (@[]@)
                       --
                       -- Receives the location of the empty list
-                     , empList     :: Maybe (Located () -> ExprV v)
+                     , empList     :: Maybe (Located () -> ExprL)
                       -- | An expression to use whenever a singleton list is parsed (@[e]@)
                       --
                       -- Receives the location of the singleton list and the inner expression
-                     , singList    :: Maybe (Located () -> ExprV v -> ExprV v)
+                     , singList    :: Maybe (Located () -> ExprL -> ExprL)
                      , supply      :: !Integer
                      , layoutStack :: LayoutStack
                      , numTyCons   :: !(S.HashSet Symbol)
@@ -140,12 +142,12 @@ popLayoutStack (At _ s)    = s
 popLayoutStack (After _ s) = s
 
 -- | Modify the layout stack using the given function.
-modifyLayoutStack :: (LayoutStack -> LayoutStack) -> ParserV v ()
+modifyLayoutStack :: (LayoutStack -> LayoutStack) -> Parser ()
 modifyLayoutStack f =
   modify (\ s -> s { layoutStack = f (layoutStack s) })
 
 -- | Start a new layout block at the current indentation level.
-setLayout :: ParserV v ()
+setLayout :: Parser ()
 setLayout = do
   i <- L.indentLevel
   -- traceShow ("setLayout", i) $ pure ()
@@ -154,13 +156,13 @@ setLayout = do
 -- | Temporarily reset the layout information, because we enter
 -- a block with explicit separators.
 --
-resetLayout :: ParserV v ()
+resetLayout :: Parser ()
 resetLayout = do
   -- traceShow ("resetLayout") $ pure ()
   modifyLayoutStack Reset
 
 -- | Remove the topmost element from the layout stack.
-popLayout :: ParserV v ()
+popLayout :: Parser ()
 popLayout = do
   -- traceShow ("popLayout") $ pure ()
   modifyLayoutStack popLayoutStack
@@ -172,7 +174,7 @@ popLayout = do
 -- The only "valid" use case for spaces is in top-level parsing
 -- function, to consume initial spaces.
 --
-spaces :: ParserV v ()
+spaces :: Parser ()
 spaces =
   L.space
     space1
@@ -185,7 +187,7 @@ spaces =
 -- This is a variant of 'indentGuard' provided by megaparsec,
 -- only that it does not consume whitespace.
 --
-guardIndentLevel :: Ordering -> Pos -> ParserV v ()
+guardIndentLevel :: Ordering -> Pos -> Parser ()
 guardIndentLevel ord ref = do
   actual <- L.indentLevel
   -- traceShow ("guardIndentLevel", actual, ord, ref) $ pure ()
@@ -200,7 +202,7 @@ guardIndentLevel ord ref = do
 -- to check whether the next token is valid within the current
 -- block.
 --
-guardLayout :: ParserV v (ParserV v ())
+guardLayout :: Parser (Parser ())
 guardLayout = do
   stack <- gets layoutStack
   -- traceShow ("guardLayout", stack) $ pure ()
@@ -221,7 +223,7 @@ guardLayout = do
 -- a new, nested, layout block, which should be indented further
 -- than the surrounding blocks.
 --
-strictGuardLayout :: ParserV v ()
+strictGuardLayout :: Parser ()
 strictGuardLayout = do
   stack <- gets layoutStack
   -- traceShow ("strictGuardLayout", stack) $ pure ()
@@ -235,12 +237,12 @@ strictGuardLayout = do
 -- whether we are in a position permitted by the layout stack.
 -- After the token, consume whitespace and potentially change state.
 --
-lexeme' :: ParserV v () -> ParserV v a -> ParserV v a
+lexeme' :: Parser () -> Parser a -> Parser a
 lexeme' spacesP p = do
   after <- guardLayout
   p <* spacesP <* after
 
-lexeme :: ParserV v a -> ParserV v a
+lexeme :: Parser a -> Parser a
 lexeme = lexeme' spaces
 
 -- | Indentation-aware located lexeme parser.
@@ -249,7 +251,7 @@ lexeme = lexeme' spaces
 -- covered by the identifier. I.e., it consumes additional whitespace in the
 -- end, but that is not part of the source range reported for the identifier.
 --
-locLexeme' :: ParserV v () -> ParserV v a -> ParserV v (Located a)
+locLexeme' :: Parser () -> Parser a -> Parser (Located a)
 locLexeme' spacesP p = do
   after <- guardLayout
   l1 <- getSourcePos
@@ -258,7 +260,7 @@ locLexeme' spacesP p = do
   spacesP <* after
   pure (Loc l1 l2 x)
 
-locLexeme :: ParserV v a -> ParserV v (Located a)
+locLexeme :: Parser a -> Parser (Located a)
 locLexeme = locLexeme' spaces
 
 -- | Make a parser location-aware.
@@ -266,7 +268,7 @@ locLexeme = locLexeme' spaces
 -- This is at the cost of an imprecise span because we still
 -- consume spaces in the end first.
 --
-located :: ParserV v a -> ParserV v (Located a)
+located :: Parser a -> Parser (Located a)
 located p = do
   l1 <- getSourcePos
   x <- p
@@ -279,7 +281,7 @@ located p = do
 --
 -- Assumes that the parser for items does not accept the empty string.
 --
-indentedBlock :: ParserV v a -> ParserV v [a]
+indentedBlock :: Parser a -> Parser [a]
 indentedBlock p =
       strictGuardLayout *> setLayout *> many (p <* popLayout) <* popLayout
       -- We have to pop after every p, because the first successful
@@ -290,7 +292,7 @@ indentedBlock p =
       -- layout check fails, we still want to accept this as an empty block.
 
 -- | Parse a single line that may be continued via layout.
-indentedLine :: ParserV v a -> ParserV v a
+indentedLine :: Parser a -> Parser a
 indentedLine p =
   setLayout *> p <* popLayout <* popLayout
   -- We have to pop twice, because the first successful token
@@ -301,7 +303,7 @@ indentedLine p =
 --
 -- Assumes that the parser for items does not accept the empty string.
 --
-indentedOrExplicitBlock :: ParserV v open -> ParserV v close -> ParserV v sep -> ParserV v a -> ParserV v [a]
+indentedOrExplicitBlock :: Parser open -> Parser close -> Parser sep -> Parser a -> Parser [a]
 indentedOrExplicitBlock open close sep p =
       explicitBlock open close sep p
   <|> (concat <$> indentedBlock (sepEndBy1 p sep))
@@ -309,16 +311,16 @@ indentedOrExplicitBlock open close sep p =
 -- | Parse a block of items that are delimited via explicit delimiters.
 -- Layout is disabled/reset for the scope of this block.
 --
-explicitBlock :: ParserV v open -> ParserV v close -> ParserV v sep -> ParserV v a -> ParserV v [a]
+explicitBlock :: Parser open -> Parser close -> Parser sep -> Parser a -> Parser [a]
 explicitBlock open close sep p =
   resetLayout *> open *> sepEndBy p sep <* close <* popLayout
 
 -- | Symbolic lexeme. Stands on its own.
-sym :: String -> ParserV v String
+sym :: String -> Parser String
 sym x =
   lexeme (string x)
 
-semi, comma, colon, dcolon, dot :: ParserV v String
+semi, comma, colon, dcolon, dot :: Parser String
 semi   = sym ";"
 comma  = sym ","
 colon  = sym ":" -- Note: not a reserved symbol; use with care
@@ -334,14 +336,14 @@ dot    = sym "." -- Note: not a reserved symbol; use with care
 -- end, and multiple subsequent semicolons, so the resulting parser
 -- provides the illusion of allowing empty items.
 --
-block :: ParserV v a -> ParserV v [a]
+block :: Parser a -> Parser [a]
 block =
   indentedOrExplicitBlock (sym "{" *> many semi) (sym "}") (some semi)
 
 -- | Parses a block with explicit braces and commas as separator.
 -- Used for record constructors in datatypes.
 --
-explicitCommaBlock :: ParserV v a -> ParserV v [a]
+explicitCommaBlock :: Parser a -> Parser [a]
 explicitCommaBlock =
   explicitBlock (sym "{") (sym "}") comma
 
@@ -444,22 +446,22 @@ lexer = Token.makeTokenParser languageDef
 -}
 
 -- | Consumes a line comment.
-lhLineComment :: ParserV v ()
+lhLineComment :: Parser ()
 lhLineComment =
   L.skipLineComment "//"
 
 -- | Consumes a block comment.
-lhBlockComment :: ParserV v ()
+lhBlockComment :: Parser ()
 lhBlockComment =
   L.skipBlockCommentNested "/*" "*/"
 
 -- | Parser that consumes a single char within an identifier (not start of identifier).
-identLetter :: ParserV v Char
+identLetter :: Parser Char
 identLetter =
   alphaNumChar <|> oneOf ("_" :: String)
 
 -- | Parser that consumes a single char within an operator (not start of operator).
-opLetter :: ParserV v Char
+opLetter :: Parser Char
 opLetter =
   oneOf (":!#$%&*+./<=>?@\\^|-~'" :: String)
 
@@ -470,11 +472,11 @@ opLetter =
 -- NOTE: we currently don't double-check that the reserved word is in the
 -- list of reserved words.
 --
-reserved :: String -> ParserV v ()
+reserved :: String -> Parser ()
 reserved x =
   void $ lexeme (try (string x <* notFollowedBy identLetter))
 
-locReserved :: String -> ParserV v (Located String)
+locReserved :: String -> Parser (Located String)
 locReserved x =
   locLexeme (try (string x <* notFollowedBy identLetter))
 
@@ -485,12 +487,12 @@ locReserved x =
 -- NOTE: we currently don't double-check that the reserved operator is in the
 -- list of reserved operators.
 --
-reservedOp :: String -> ParserV v ()
+reservedOp :: String -> Parser ()
 reservedOp x = lexeme $ case unicodeAlias x of
   Nothing -> reservedOpSingle x
   Just y  -> reservedOpSingle x <|> reservedOpSingle y
 
-reservedOpSingle :: String -> ParserV v ()
+reservedOpSingle :: String -> Parser ()
 reservedOpSingle x = void $ try (string x <* notFollowedBy opLetter)
 
 {-# INLINE unicodeAlias #-}
@@ -510,7 +512,7 @@ unicodeAlias _   = Nothing
 -- symbol x =
 --   L.symbol spaces (string x)
 
-parens, brackets, angles, braces :: ParserV v a -> ParserV v a
+parens, brackets, angles, braces :: Parser a -> Parser a
 parens   = between (sym "(") (sym ")")
 brackets = between (sym "[") (sym "]")
 braces   = between (sym "{") (sym "}")
@@ -520,20 +522,20 @@ angles   = between (sym "<") (sym ">")
 -- 'charLiteral' parser, which claims to handle all the single-character
 -- escapes defined by the Haskell grammar.
 --
-stringLiteral :: ParserV v String
+stringLiteral :: Parser String
 stringLiteral =
   lexeme stringR <?> "string literal"
 
-locStringLiteral :: ParserV v (Located String)
+locStringLiteral :: Parser (Located String)
 locStringLiteral =
   locLexeme stringR <?> "string literal"
 
-stringR :: ParserV v String
+stringR :: Parser String
 stringR =
   char '\"' *> manyTill L.charLiteral (char '\"')
 
 -- | Consumes a float literal lexeme.
-double :: ParserV v Double
+double :: Parser Double
 double = lexeme L.float <?> "float literal"
 
 -- identifier :: Parser String
@@ -545,15 +547,15 @@ double = lexeme L.float <?> "float literal"
 -- This does not parse negative integers. Unary minus is available
 -- as an operator in the expression language.
 --
-natural :: ParserV v Integer
+natural :: Parser Integer
 natural =
   lexeme naturalR <?> "nat literal"
 
-locNatural :: ParserV v (Located Integer)
+locNatural :: Parser (Located Integer)
 locNatural =
   locLexeme naturalR <?> "nat literal"
 
-naturalR :: ParserV v Integer
+naturalR :: Parser Integer
 naturalR =
       try (char '0' *> char' 'x') *> L.hexadecimal
   <|> try (char '0' *> char' 'o') *> L.octal
@@ -568,7 +570,7 @@ naturalR =
 -- * a check for the entire identifier to be applied in the end,
 -- * an error message to display if the final check fails.
 --
-condIdR :: ParserV v Char -> (Char -> Bool) -> (String -> Bool) -> String -> ParserV v Symbol
+condIdR :: Parser Char -> (Char -> Bool) -> (String -> Bool) -> String -> Parser Symbol
 condIdR initial okChars condition msg = try $ do
   s <- (:) <$> initial <*> takeWhileP Nothing okChars
   if condition s
@@ -581,7 +583,7 @@ condIdR initial okChars condition msg = try $ do
 --
 -- See Note [symChars].
 --
-upperIdR :: ParserV v Symbol
+upperIdR :: Parser Symbol
 upperIdR =
   condIdR upperChar (`S.member` symChars) (const True) "unexpected"
 
@@ -589,7 +591,7 @@ upperIdR =
 --
 -- See Note [symChars].
 --
-lowerIdR :: ParserV v Symbol
+lowerIdR :: Parser Symbol
 lowerIdR =
   condIdR (lowerChar <|> char '_') (`S.member` symChars) isNotReserved "unexpected reserved word"
 
@@ -597,7 +599,7 @@ lowerIdR =
 --
 -- See Note [symChars].
 --
-symbolR :: ParserV v Symbol
+symbolR :: Parser Symbol
 symbolR =
   condIdR (letterChar <|> char '_') (`S.member` symChars) isNotReserved "unexpected reserved word"
 
@@ -624,13 +626,13 @@ isSmall c = Char.isLower c || c == '_'
 
 -- | Lexeme version of 'upperIdR'.
 --
-upperIdP :: ParserV v Symbol
+upperIdP :: Parser Symbol
 upperIdP  =
   lexeme upperIdR <?> "upperIdP"
 
 -- | Lexeme version of 'lowerIdR'.
 --
-lowerIdP :: ParserV v Symbol
+lowerIdP :: Parser Symbol
 lowerIdP  =
   lexeme lowerIdR <?> "lowerIdP"
 
@@ -640,47 +642,35 @@ lowerIdP  =
 --
 -- Lexeme version of 'symbolR'.
 --
-symbolP :: ParserV v Symbol
+symbolP :: Parser Symbol
 symbolP =
   lexeme symbolR <?> "identifier"
 
 -- The following are located versions of the lexeme identifier parsers.
 
-locSymbolP, locLowerIdP, locUpperIdP :: ParserV v LocSymbol
+locSymbolP, locLowerIdP, locUpperIdP :: Parser LocSymbol
 locLowerIdP = locLexeme lowerIdR
 locUpperIdP = locLexeme upperIdR
 locSymbolP  = locLexeme symbolR
 
 -- | Parser for literal numeric constants: floats or integers without sign.
-constantP :: ParserV v Constant
+constantP :: Parser Constant
 constantP =
      try (R <$> double)   -- float literal
  <|> I <$> natural        -- nat literal
 
 -- | Parser for literal string contants.
-symconstP :: ParserV v SymConst
+symconstP :: Parser SymConst
 symconstP = SL . T.pack <$> stringLiteral
 
--- | A class to parse symbols
---
--- liquid-fixpoint parses Symbol and LiquidHaskell instantiates this to
--- LocSymbol for more precise error messages. If liquid-fixpoint is adapted to
--- parse names as LocSymbol as well, this class can be eliminated.
-class (Fixpoint v, Ord v) => ParseableV v where
-  parseV :: ParserV v v
-  mkSu :: [(Symbol, ExprV v)] -> KVarSubst Symbol v
-  vFromString :: Located String -> v
-
-instance ParseableV Symbol where
-  parseV = symbolP
-  mkSu = mkKVarSubst
-  vFromString = symbol
+vFromString :: Located String -> LocSymbol
+vFromString = fmap symbol
 
 -- | Parser for "atomic" expressions.
 --
 -- This parser is reused by Liquid Haskell.
 --
-expr0P :: ParseableV v => ParserV v (ExprV v)
+expr0P :: Parser ExprL
 expr0P =
         botP
     <|> try (reserved "not") *> fmap PNot appliableExprP -- built-in prefix not
@@ -693,14 +683,14 @@ expr0P =
     <|> (reservedOp "&&" >> PAnd <$> predsP) -- built-in prefix and
     <|> (reservedOp "||" >> POr  <$> predsP) -- built-in prefix or
 
-emptyListP :: Located () -> ParserV v (ExprV v)
+emptyListP :: Located () -> Parser ExprL
 emptyListP lx = do
   e <- gets empList
   case e of
     Nothing -> fail "No parsing support for empty lists"
     Just s  -> return $ s lx
 
-singletonListP :: Located (ExprV v) -> ParserV v (ExprV v)
+singletonListP :: Located ExprL -> Parser ExprL
 singletonListP e = do
   f <- gets singList
   case f of
@@ -708,13 +698,13 @@ singletonListP e = do
     Just s  -> return $ s (void e) (val e)
 
 -- | Parser for an explicitly type-annotated expression.
-exprCastP :: ParseableV v => ParserV v (ExprV v)
+exprCastP :: Parser ExprL
 exprCastP
   = do e  <- exprP
        _ <- try dcolon <|> colon -- allow : or :: *and* allow following symbols
        ECst e <$> sortP
 
-fastIfP :: ParseableV v => (ExprV v -> a -> a -> a) -> ParserV v a -> ParserV v a
+fastIfP :: (ExprL -> a -> a -> a) -> Parser a -> Parser a
 fastIfP f bodyP
   = do reserved "if"
        p <- exprP
@@ -723,7 +713,7 @@ fastIfP f bodyP
        reserved "else"
        f p b1 <$> bodyP
 
-coerceP :: ParserV v (ExprV v) -> ParserV v (ExprV v)
+coerceP :: Parser ExprL -> Parser ExprL
 coerceP p = do
   reserved "coerce"
   (s, t) <- parens (pairP sortP (reservedOp "~") sortP)
@@ -731,40 +721,40 @@ coerceP p = do
 
 -- | Expressions
 
-exprP :: ParseableV v => ParserV v (ExprV v)
+exprP :: Parser ExprL
 exprP = do
     table <- gets fixityTable
     makeExprParser expr0P (flattenOpTable table)
 
 data Assoc = AssocNone | AssocLeft | AssocRight
 
-data Fixity v
-  = FInfix   (Maybe Int) String (Maybe (Located String -> ExprV v -> ExprV v -> ExprV v)) Assoc
-  | FPrefix  (Maybe Int) String (Maybe (Located String -> ExprV v -> ExprV v))
-  | FPostfix (Maybe Int) String (Maybe (Located String -> ExprV v -> ExprV v))
+data Fixity
+  = FInfix   (Maybe Int) String (Maybe (Located String -> ExprL -> ExprL -> ExprL)) Assoc
+  | FPrefix  (Maybe Int) String (Maybe (Located String -> ExprL -> ExprL))
+  | FPostfix (Maybe Int) String (Maybe (Located String -> ExprL -> ExprL))
 
 
 -- | An OpTable stores operators by their fixity.
 --
 -- Fixity levels range from 9 (highest) to 0 (lowest).
-type OpTable v = IM.IntMap [Operator (ParserV v) (ExprV v)] -- [[Operator Parser Expr]]
+type OpTable = IM.IntMap [Operator Parser (ExprV LocSymbol)] -- [[Operator Parser Expr]]
 
 -- | Transform an operator table to the form expected by 'makeExprParser',
 -- which wants operators sorted by decreasing priority.
 --
-flattenOpTable :: OpTable v -> [[Operator (ParserV v) (ExprV v)]]
+flattenOpTable :: OpTable -> [[Operator Parser (ExprV LocSymbol)]]
 flattenOpTable =
   (snd <$>) <$> IM.toDescList
 
 -- | Add an operator to the parsing state.
-addOperatorP :: ParseableV v => Fixity v -> ParserV v ()
+addOperatorP :: Fixity -> Parser ()
 addOperatorP op
   = modify $ \s -> s{ fixityTable = addOperator op (fixityTable s)
                     , fixityOps   = op:fixityOps s
                     }
 
 -- | Parses any of the known infix operators.
-locInfixSymbolP :: ParserV v (Located Symbol)
+locInfixSymbolP :: Parser LocSymbol
 locInfixSymbolP = do
   ops <- gets infixOps
   choice (resX <$> ops)
@@ -778,11 +768,11 @@ mkInfix AssocLeft  = InfixL
 mkInfix AssocRight = InfixR
 mkInfix AssocNone  = InfixN
 
-locReservedOp :: String -> ParserV v (Located String)
+locReservedOp :: String -> Parser (Located String)
 locReservedOp s = (s <$) <$> located (reservedOp s)
 
 -- | Add the given operator to the operator table.
-addOperator :: ParseableV v => Fixity v -> OpTable v -> OpTable v
+addOperator :: Fixity -> OpTable -> OpTable
 addOperator (FInfix p x f assoc) ops
  = insertOperator (makePrec p) (mkInfix assoc (makeInfixFun f <$> locReservedOp x)) ops
 addOperator (FPrefix p x f) ops
@@ -797,29 +787,29 @@ addOperator (FPostfix p x f) ops
 makePrec :: Maybe Int -> Int
 makePrec = fromMaybe 9
 
-makeInfixFun :: ParseableV v => Maybe (Located String -> ExprV v -> ExprV v -> ExprV v) -> Located String -> ExprV v -> ExprV v -> ExprV v
+makeInfixFun :: Maybe (Located String -> ExprL -> ExprL -> ExprL) -> Located String -> ExprL -> ExprL -> ExprL
 makeInfixFun = fromMaybe (\lx e1 e2 -> EApp (EApp (EVar $ vFromString lx) e1) e2)
 
-makePrefixFun :: ParseableV v => Maybe (Located String -> ExprV v -> ExprV v) -> Located String -> ExprV v -> ExprV v
+makePrefixFun :: Maybe (Located String -> ExprL -> ExprL) -> Located String -> ExprL -> ExprL
 makePrefixFun = fromMaybe (EApp . EVar . vFromString)
 
 -- | Add an operator at the given priority to the operator table.
-insertOperator :: Int -> Operator (ParserV v) (ExprV v) -> OpTable v -> OpTable v
+insertOperator :: Int -> Operator Parser ExprL -> OpTable -> OpTable
 insertOperator i op = IM.alter (Just . (op :) . fromMaybe []) i
 
 -- | The initial (empty) operator table.
-initOpTable :: OpTable v
+initOpTable :: OpTable
 initOpTable = IM.empty
 
 -- | Built-in operator table, extended with the given extra operators.
 --
 -- The division-like operators differ between front-ends, so they are passed
 -- in: see 'fixpointOps' for the fixpoint CLI default.
-bops :: forall v. ParseableV v => [Fixity v] -> OpTable v
+bops :: [Fixity] -> OpTable
 bops extraOps = List.foldl' (flip addOperator) initOpTable (builtinOps ++ extraOps)
   where
     -- Built-in Haskell operators, see https://www.haskell.org/onlinereport/decls.html#fixity
-    builtinOps :: [Fixity v]
+    builtinOps :: [Fixity]
     builtinOps = [ FPrefix (Just 9) "-"   (Just $ const ENeg)
                  , FInfix  (Just 7) "*"   (Just $ const $ EBin Times) AssocLeft
                  , FInfix  (Just 6) "-"   (Just $ const $ EBin Minus) AssocLeft
@@ -847,20 +837,20 @@ bops extraOps = List.foldl' (flip addOperator) initOpTable (builtinOps ++ extraO
 
 -- | Division-like operators used by the fixpoint front-end: infix @/@ is
 -- integer division and infix @mod@ is modulus.
-fixpointOps :: [Fixity v]
+fixpointOps :: [Fixity]
 fixpointOps = [ FInfix (Just 7) "/"   (Just $ const $ EBin Div) AssocLeft
               , FInfix (Just 5) "mod" (Just $ const $ EBin Mod) AssocLeft -- Haskell gives mod 7
               ]
 
 -- | Parser for function applications.
-funAppP :: ParseableV v => ParserV v (ExprV v)
+funAppP :: Parser ExprL
 funAppP = do
     f <- appliableExprP
     foldl EApp f <$> (<|>)
       (try $ parens $ brackets $ sepBy exprP semi)  -- special form: f ([e1; e2; ...; en])
       (many appliableExprP)                   -- normal function application: f e1 e2 ... en
 
-appliableExprP :: ParseableV v => ParserV v (ExprV v)
+appliableExprP :: Parser ExprL
 appliableExprP =
        trueP -- constant "true"
    <|> falseP -- constant "false"
@@ -870,17 +860,17 @@ appliableExprP =
    <|> try tupleP -- tuple expressions, starts with "("
    <|> try (parens exprP) -- parenthesised expression, starts with "("
    <|> try (parens exprCastP) -- explicit type annotation, starts with "(", TODO: should be an operator rather than require parentheses?
-   <|> EVar <$> parseV  -- identifier, starts with any letter or underscore
+   <|> EVar <$> locSymbolP  -- identifier, starts with any letter or underscore
    <|> try (located (brackets (pure ())) >>= emptyListP) -- empty list, start with "["
    <|> try (located (brackets exprP) >>= singletonListP) -- singleton list, starts with "["
    <|> kvarPredP
 
 -- | constant bottom, equivalent to "false"
-botP :: ParserV v (ExprV v)
+botP :: Parser ExprL
 botP = reservedOp "_|_" >> return EBot
 
 -- | Parser for tuple expressions (two or more components).
-tupleP :: ParseableV v => ParserV v (ExprV v)
+tupleP :: Parser ExprL
 tupleP = do
   lp <- located $ parens ((,) <$> exprP <* comma <*> sepBy1 exprP comma) -- at least two components necessary
   let (first, rest) = val lp
@@ -889,13 +879,13 @@ tupleP = do
 
 
 -- | Parser for literals of all sorts.
-litP :: ParserV v (ExprV v)
+litP :: Parser ExprL
 litP = do reserved "lit"
           l <- stringLiteral
           ECon . L (T.pack l) <$> sortP
 
 -- | Parser for lambda abstractions.
-lamP :: ParseableV v => ParserV v (ExprV v)
+lamP :: Parser ExprL
 lamP
   = do reservedOp "\\"
        x <- symbolP
@@ -905,22 +895,22 @@ lamP
        ELam (x, t) <$> exprP
       <?> "lambda abstraction"
 
-varSortP :: ParserV v Sort
+varSortP :: Parser Sort
 varSortP  = FVar  <$> parens (fromInteger <$> integerP)
 
 -- | Parser for function sorts without the "func" keyword.
-funcSortP :: ParserV v Sort
+funcSortP :: Parser Sort
 funcSortP = parens $ mkFFunc <$> intP <* comma <*> sortsP
 
-sortsP :: ParserV v [Sort]
+sortsP :: Parser [Sort]
 sortsP = try (brackets (sepBy sortP semi))
       <|> brackets (sepBy sortP comma)
 
 -- | Parser for sorts (types).
-sortP    :: ParserV v Sort
+sortP    :: Parser Sort
 sortP    = sortP' (many sortArgP)
 
-sortArgP :: ParserV v Sort
+sortArgP :: Parser Sort
 sortArgP = sortP' (return [])
 
 {-
@@ -934,7 +924,7 @@ sortFunP
 --
 -- TODO, Andres: document the parameter better.
 --
-sortP' :: ParserV v [Sort] -> ParserV v Sort
+sortP' :: Parser [Sort] -> Parser Sort
 sortP' appArgsP
    =  parens sortP -- parenthesised sort, starts with "("
   <|> (reserved "func" >> funcSortP) -- function sort, starts with "func"
@@ -943,13 +933,13 @@ sortP' appArgsP
   <|> (fApp   <$> tvarP   <*> appArgsP)
   <|> (FNatNum <$> natural)
 
-tvarP :: ParserV v Sort
+tvarP :: Parser Sort
 tvarP
    =  (string "@" >> varSortP)
   <|> (FObj . symbol <$> lowerIdP)
 
 
-fTyConP :: ParserV v FTycon
+fTyConP :: Parser FTycon
 fTyConP
   =   (reserved "int"     >> return intFTyCon)
   <|> (reserved "Integer" >> return intFTyCon)
@@ -961,7 +951,7 @@ fTyConP
   <|> (reserved "Str"     >> return strFTyCon)
   <|> (mkFTycon          =<<  locUpperIdP)
 
-mkFTycon :: LocSymbol -> ParserV v FTycon
+mkFTycon :: LocSymbol -> Parser FTycon
 mkFTycon locSymbol = do
   nums  <- gets numTyCons
   return (symbolNumInfoFTyCon locSymbol (val locSymbol `S.member` nums) False)
@@ -972,31 +962,36 @@ mkFTycon locSymbol = do
 --------------------------------------------------------------------------------
 
 -- | Parser for the reserved constant "true".
-trueP :: ParserV v (ExprV v)
+trueP :: Parser (ExprV v)
 trueP  = reserved "true"  >> return PTrue
 
 -- | Parser for the reserved constant "false".
-falseP :: ParserV v (ExprV v)
+falseP :: Parser (ExprV v)
 falseP = reserved "false" >> return PFalse
 
-kvarPredP :: ParseableV v => ParserV v (ExprV v)
+kvarPredP :: Parser ExprL
 kvarPredP = do
   k   <- kvarP
   tsu <- tySubP
   PKVar k tsu <$> substP
 
-kvarP :: ParserV v KVar
+kvarP :: Parser KVar
 kvarP = KV <$> lexeme (char '$' *> symbolR)
 
-substP :: ParseableV v => ParserV v (KVarSubst Symbol v)
+substP :: Parser (KVarSubst Symbol LocSymbol)
 substP = mkSu <$> many (brackets $ pairP symbolP aP exprP)
   where
     aP = reservedOp ":="
 
+    mkSu = toKVarSubst . M.fromList . reverse . filter notTrivial
+
+    notTrivial (x, EVar y) = x /= val y
+    notTrivial _           = True
+
 -- | Parses the type-variable substitution section of a PKVar expression.
 -- An empty section looks like @[@]@; a non-empty one like @[\@sym:=sort;...]@.
 -- Returns an empty map if neither form is found (backward compat).
-tySubP :: ParserV v (M.HashMap Symbol Sort)
+tySubP :: Parser (M.HashMap Symbol Sort)
 tySubP = try tySub <|> pure M.empty
   where
     tySub = brackets (char '@' >> (M.fromList <$> sepBy1 tyPairP (sym ";")))
@@ -1011,15 +1006,15 @@ tySubP = try tySub <|> pure M.empty
 -- Used as the argument of the prefix-versions of conjunction and
 -- disjunction.
 --
-predsP :: ParseableV v => ParserV v [ExprV v]
+predsP :: Parser [ExprL]
 predsP = brackets $ sepBy exprP semi
 
 -- | Parses a predicate.
 --
-predP  :: ParseableV v => ParserV v (ExprV v)
+predP  :: Parser ExprL
 predP  = exprP
 
-existP :: ParseableV v => ParserV v (ExprV v)
+existP :: Parser ExprL
 existP = do
     allow <- gets allowExists
     if allow then do
@@ -1035,13 +1030,13 @@ existP = do
 --------------------------------------------------------------------------------
 
 -- | Refa
-refaP :: ParseableV v => ParserV v (ExprV v)
+refaP :: Parser ExprL
 refaP =  try (PAnd <$> brackets (sepBy exprP semi))
      <|> exprP
 
 -- bindP      = symbol    <$> (lowerIdP <* colon)
 -- | Binder (lowerIdP <* colon)
-bindP :: ParserV v Symbol
+bindP :: Parser Symbol
 bindP = symbolP <* colon
 
 --------------------------------------------------------------------------------
@@ -1049,7 +1044,7 @@ bindP = symbolP <* colon
 --------------------------------------------------------------------------------
 
 -- | Qualifiers
-qualifierP :: ParseableV v => ParserV v Sort -> ParserV v (QualifierV v)
+qualifierP :: Parser Sort -> Parser (QualifierV LocSymbol)
 qualifierP tP = do
   pos    <- getSourcePos
   n      <- upperIdP
@@ -1057,29 +1052,29 @@ qualifierP tP = do
   body   <- braces exprP
   return  $ mkQual n params body pos
 
-qualParamP :: ParserV v Sort -> ParserV v QualParam
+qualParamP :: Parser Sort -> Parser QualParam
 qualParamP tP = do
   x     <- symbolP
   pat   <- qualPatP
   _     <- colon
   QP x pat <$> tP
 
-qualPatP :: ParserV v QualPattern
+qualPatP :: Parser QualPattern
 qualPatP
    =  (reserved "as" >> qualStrPatP)
   <|> return PatNone
 
-qualStrPatP :: ParserV v QualPattern
+qualStrPatP :: Parser QualPattern
 qualStrPatP
    = (PatExact <$> symbolP)
   <|> parens (    (uncurry PatPrefix <$> pairP symbolP dot qpVarP)
               <|> (uncurry PatSuffix <$> pairP qpVarP  dot symbolP) )
 
 
-qpVarP :: ParserV v Int
+qpVarP :: Parser Int
 qpVarP = char '$' *> intP
 
-pairP :: ParserV v a -> ParserV v z -> ParserV v b -> ParserV v (a, b)
+pairP :: Parser a -> Parser z -> Parser b -> Parser (a, b)
 pairP xP sepP yP = (,) <$> xP <* sepP <*> yP
 
 ---------------------------------------------------------------------
@@ -1087,10 +1082,10 @@ pairP xP sepP yP = (,) <$> xP <* sepP <*> yP
 ---------------------------------------------------------------------
 
 
-intP :: ParserV v Int
+intP :: Parser Int
 intP = fromInteger <$> natural
 
-integerP :: ParserV v Integer
+integerP :: Parser Integer
 integerP =
         (try (char '-') >> negate <$> natural)
     <|> natural
@@ -1099,9 +1094,7 @@ integerP =
 
 -- | Parse via the given parser, and obtain the rest of the input
 -- | Initial parser state.
-initPState
-  :: ParseableV v
-  => PStateV v
+initPState :: PState
 initPState = PState { fixityTable = bops fixpointOps
                            , empList     = Nothing
                            , singList    = Nothing
@@ -1113,7 +1106,7 @@ initPState = PState { fixityTable = bops fixpointOps
                            }
 
 -- | Obtain a fresh integer during the parsing process.
-freshIntP :: ParserV v Integer
+freshIntP :: Parser Integer
 freshIntP = do n <- gets supply
                modify (\ s -> s{supply = n + 1})
                return n
