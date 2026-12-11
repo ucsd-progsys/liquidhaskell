@@ -34,9 +34,9 @@ class (Real a, Enum a) => Integral a where
                                        )
   toInteger :: x:a -> {v:Integer | v = x}
 
-define div x y        = if y > 0 then x / y else -((- x) / y)
+define div x y        = if y > 0 then lfDiv x y else -(lfDiv (- x) y)
 define mod x y        = if y > 0 then x mod y else -((- x) mod y)
-define quot x y       = if x >= 0 then x / y else -((- x) / y)
+define quot x y       = if x >= 0 then lfDiv x y else -(lfDiv (- x) y)
 define rem x y        = if x >= 0 then x mod y else -((- x) mod y)
 define fromIntegral x = (x)
 
