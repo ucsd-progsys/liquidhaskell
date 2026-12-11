@@ -702,6 +702,8 @@ executable errors
                     , StratNoRefCtor
                     , StratNotAdt
                     , StratRecOccNotSmall
+                    , StratRecOccNotSmallData
+                    , StratRecOccNotSmallDataAndSig
 
     build-depends:    base
                     , liquid-prelude
@@ -1661,6 +1663,7 @@ executable unit-pos-3
                     , NumRefl
                     , NumRefl1
                     , StratVal
+                    , StratValData
                     , Streams
                     , StrictPair0
                     , StrictPair1

@@ -137,17 +137,19 @@ checkStratTy spec ltycon =
     pos = GM.sourcePos2SrcSpan (loc ltycon) (locE ltycon)
     err = ErrStratNotAdt pos (pprint (Ghc.tyConName $ val ltycon))
 
--- | Check that the given DataCon has a refinement type signature in the BareSpec.
+-- | Check that the given DataCon is refined in the BareSpec, either with a
+-- type signature or in a @data@ declaration.
 --
 -- Yields the names of the data constructors that are stratified.
 checkStratCtor :: Located TyCon -> BareSpec -> DataCon -> Validation Diagnostics [Name]
 checkStratCtor ltycon spec datacon
-  | hasRefinementTypeSignature datacon (map (val . fst) $ sigs spec)
+  | hasRefinementTypeSignature datacon (map (val . fst) (sigs spec) ++ dataDeclCtors)
   = Success [ dataConName datacon ]
   | otherwise = Failure $ mkDiagnostics mempty [ err ]
   where
     pos = GM.sourcePos2SrcSpan (loc ltycon) (locE ltycon)
     err = ErrStratNotRefCtor pos (pprint $ dataConName datacon) (pprint $ Ghc.tyConName $ val ltycon)
+    dataDeclCtors = [ val (dcName dc) | dd <- dataDecls spec, dc <- concat (tycDCons dd) ]
     hasRefinementTypeSignature :: DataCon -> [LHName] -> Bool
     hasRefinementTypeSignature dc lns =
       dataConName dc `elem` mapMaybe getLHGHCName lns

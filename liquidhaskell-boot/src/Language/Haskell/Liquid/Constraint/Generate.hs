@@ -32,7 +32,7 @@ import Text.PrettyPrint.HughesPJ ( text )
 import           Control.Monad ( foldM, forM, forM_, when, void, unless)
 import           Control.Monad.State
 import           Data.Bifunctor                                (first)
-import           Data.Maybe                                    (fromMaybe, isJust, mapMaybe)
+import           Data.Maybe                                    (fromMaybe, isJust, listToMaybe, mapMaybe)
 import           Data.Either.Extra                             (eitherToMaybe)
 import qualified Data.HashMap.Strict                           as M
 import qualified Data.HashSet                                  as S
@@ -179,7 +179,7 @@ consAct γ cfg info = do
   hws <- gets hsWfs
   fcs <- concat <$> mapM (splitC (typeclass (getConfig info))) hcs
   fws <- concat <$> mapM splitW hws
-  checkStratCtors γ sSpc
+  checkStratCtors γ sSpc (gsCtors . gsData . giSpec $ info)
   when (warnOnTermHoles cfg) emitConsolidatedHoleWarnings
   modify $ \st -> st { fEnv     = fEnv    st `mappend` feEnv (fenv γ)
                      , cgLits   = litEnv   γ
@@ -194,16 +194,30 @@ consAct γ cfg info = do
 type FExpr = F.ExprV F.Symbol
 type Ctors = S.HashSet F.Symbol
 
-checkStratCtors :: CGEnv -> GhcSpecSig -> CG ()
-checkStratCtors env sSpc = do
+-- | Check the constructors of the stratified types. A constructor can be refined
+-- with a signature, which is in 'gsTySigs', or in a @data@ declaration, which
+-- gives its type in 'gsCtors'. The signature is used if there is one.
+checkStratCtors :: CGEnv -> GhcSpecSig -> [(Var, LocSpecType)] -> CG ()
+checkStratCtors env sSpc dataCtors = do
   let ctors = S.fromList $ M.keys $ F.seBinds $ constEnv env
-  let ctorRefinements = filter (isStrat . fst) $ gsTySigs sSpc
-  forM_ ctorRefinements $ uncurry $ checkCtor ctors
+  let sigCtors = filter (isStrat . fst) $ gsTySigs sSpc
+      sigNames = map (hack . varName . fst) sigCtors
+      -- A constructor can be refined both with a signature and in a data
+      -- declaration, and then it has both types. Without a data declaration,
+      -- the type in 'dataCtors' has no index, and only the signature is checked.
+      declCtors =
+        [ c
+        | c@(x, t) <- dataCtors
+        , isStrat x
+        , hack (varName x) `notElem` sigNames || hasStratIndex (val t)
+        ]
+  forM_ (sigCtors ++ declCtors) $ uncurry $ checkCtor ctors
   where
     -- (Alecs): For some reason it can't see that they are the same
     -- GHC name, probably is due to some worker wrapper shenannigans
     hack = occNameString . nameOccName
     isStrat nm = hack (varName nm) `elem` map hack (gsStratCtos sSpc)
+    hasStratIndex = isJust . getStratIndex . ur_reft . rt_reft . snd . uncurryPi
 
 uncurryPi :: SpecType -> ([SpecType], SpecType)
 uncurryPi (RFun _ _ dom cod _) = first (dom :) $ uncurryPi cod
@@ -219,7 +233,7 @@ checkCtor ctors name typ = do
   -- The constuctor that we want not to appear negatively
   let tyName = getTyConName ret
   -- Its index information
-  retIdx <- case getPropIndex $ ur_reft $ rt_reft ret of
+  retIdx <- case getStratIndex $ ur_reft $ rt_reft ret of
     Just idx -> pure idx
     Nothing  -> uError $ ErrStratNotPropRet loc (pprint tyName) (pprint name) (F.pprint ret)
   -- For every argument of the constructor we check that all the
@@ -238,7 +252,7 @@ checkNg ctors loc ctorName tyName retIdx = go
       go rt_out
     go r@RApp { rt_tycon = RTyCon { rtc_tc }, rt_args, rt_reft } = do
       if Ghc.tyConName rtc_tc == tyName then do
-          case getPropIndex $ ur_reft rt_reft of
+          case getStratIndex $ ur_reft rt_reft of
             (Just arg) -> do
               -- We compare index information The occurrence is safe
               -- iff the index of the return type is strictly bigger
@@ -252,6 +266,15 @@ checkNg ctors loc ctorName tyName retIdx = go
         forM_ rt_args go
     go _ = lift $ impossible (Just loc) "checkNg unexpected type"
 
+
+-- | The index of a stratified type, from a refinement @prop v == idx@. The type
+-- of a constructor refined in a @data@ declaration is strengthened with other
+-- facts about the constructor, so the refinement can also be a conjunction
+-- that contains it.
+getStratIndex :: F.Reft -> Maybe FExpr
+getStratIndex r@(F.Reft (v, e)) = case e of
+  F.PAnd es -> listToMaybe [ idx | e' <- es, Just idx <- [getPropIndex (F.Reft (v, e'))] ]
+  _         -> getPropIndex r
 
 isStructurallySmaller :: Ctors -> FExpr -> FExpr -> Bool
 isStructurallySmaller ctors l r

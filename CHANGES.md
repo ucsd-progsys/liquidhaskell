@@ -2,6 +2,10 @@
 
 ## Next
 
+- Accept and check the constructors of a stratified type when they are refined
+  in a `data` declaration, as is done when they are refined with signatures
+  [#2793](https://github.com/ucsd-progsys/liquidhaskell/issues/2793)
+  [#2802](https://github.com/ucsd-progsys/liquidhaskell/pull/2802)
 - Reject refinements on the return type of data constructors given in
   `data ... where` declarations unless `--allow-unsafe-constructors` is set, as
   is already done for constructor signatures
