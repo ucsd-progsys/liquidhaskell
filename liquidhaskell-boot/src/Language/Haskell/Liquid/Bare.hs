@@ -221,9 +221,12 @@ makeGhcSpec0
 makeGhcSpec0 stratNames cfg ghcTyLookupEnv tcg instEnvs lenv localVars src lmap bareSpec dependencySpecs = do
   globalRdrEnv <- Ghc.tcg_rdr_env <$> Ghc.getGblEnv
   -- build up environments
+  let sigEnv  = makeSigEnv embs (Bare.tcTyConMap tycEnv0) (_gsExports src) rtEnv
+  let depMeasures = mapM (Bare.makeMeasureSpec env sigEnv name) (M.toList iSpecs2)
+  let logicFunctions =
+        either (const []) (makeLogicFunctions . mconcat) $
+          (:) <$> Bare.makeMeasureSpec env sigEnv name (name, mySpec2) <*> depMeasures
   tycEnv <- makeTycEnv1 env (tycEnv0, datacons) coreToLg simplifier methodSpecSpans logicFunctions
-  let tyi      = Bare.tcTyConMap   tycEnv
-  let sigEnv   = makeSigEnv  embs tyi (_gsExports src) rtEnv
   -- This spec is used to add lifted measures.
   let lSpec1   = makeLiftedSpec1 cfg src tycEnv lmap mySpec1
   -- 'mySpec' and 'specs' contain the result of the first lifting stages, see [NOTE]: REFLECT-IMPORTS
@@ -238,7 +241,7 @@ makeGhcSpec0 stratNames cfg ghcTyLookupEnv tcg instEnvs lenv localVars src lmap 
   let (dg2, (specInstances, sig)) = withDiagnostics $ makeSpecSig stratNames cfg name mySpec iSpecs2 env sigEnv tycEnv measEnv0 (_giCbs src)
   elaboratedSig <-
     if allowTC then Bare.makeClassAuxTypes (elaborateSpecType logicFunctions coreToLg simplifier) methodSpecSpans datacons instMethods
-                              >>= elaborateSig sig
+                              >>= elaborateSig logicFunctions sig
                else pure sig
   checkedSig <- if checkRefinements cfg then addRefinementChecks elaboratedSig else pure elaboratedSig
   let (dg3, refl)    = withDiagnostics $ makeSpecRefl src specs env name checkedSig tycEnv
@@ -347,7 +350,7 @@ makeGhcSpec0 stratNames cfg ghcTyLookupEnv tcg instEnvs lenv localVars src lmap 
              (CoreToLogic.coreToLogic ce) of
         Left msg -> panic Nothing (F.showpp msg)
         Right e -> e
-    elaborateSig si auxsig = do
+    elaborateSig logicFunctions si auxsig = do
       tySigs <-
         forM (gsTySigs si) $ \(x, t) ->
           if GM.isFromGHCReal x then
@@ -429,11 +432,6 @@ makeGhcSpec0 stratNames cfg ghcTyLookupEnv tcg instEnvs lenv localVars src lmap 
     lSpec0   = makeLiftedSpec0 cfg src embs lmap mySpec0
     embs     = makeEmbeds          src ghcTyLookupEnv (mySpec0 : map snd dependencySpecs)
     dm       = Bare.tcDataConMap tycEnv0
-    logicFunctions =
-      either (const []) (makeLogicFunctions . mconcat) $
-        (:) <$> Bare.makeMeasureSpec env sigEnv0 name (name, mySpec2) <*> depMeasures
-    depMeasures = mapM (Bare.makeMeasureSpec env sigEnv0 name) (M.toList iSpecs2)
-    sigEnv0  = makeSigEnv embs (Bare.tcTyConMap tycEnv0) (_gsExports src) rtEnv
     (dg0, datacons, tycEnv0) = makeTycEnv0   cfg name env embs mySpec2 iSpecs2
     env      = Bare.makeEnv cfg ghcTyLookupEnv dataConIds tcg instEnvs localVars src lmap ((name, bareSpec) : dependencySpecs)
     -- check barespecs
