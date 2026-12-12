@@ -4,13 +4,14 @@ module GHC.IO.Handle_LHAssumptions where
 
 import GHC.IO.Handle
 import GHC.Ptr
+import GHC.Ptr_LHAssumptions()
 import GHC.Types_LHAssumptions()
 
 {-@
-assume hGetBuf :: Handle -> Ptr a -> n:Nat
+assume hGetBuf :: Handle -> buf:Ptr a -> {n:Nat | n <= plen buf}
         -> (IO {v:Nat | v <= n})
 
-assume hGetBufNonBlocking :: Handle -> Ptr a -> n:Nat
+assume hGetBufNonBlocking :: Handle -> buf:Ptr a -> {n:Nat | n <= plen buf}
                    -> (IO {v:Nat | v <= n})
 
 assume hFileSize :: Handle

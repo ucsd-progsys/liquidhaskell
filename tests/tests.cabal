@@ -2253,6 +2253,7 @@ executable basic-neg
                     , AssmRefl03
                     , AssmRefl04
                     , DuplicateSpecs
+                    , HGetBuf
                     , Inc01
                     , Inc01q
                     , Inc02
