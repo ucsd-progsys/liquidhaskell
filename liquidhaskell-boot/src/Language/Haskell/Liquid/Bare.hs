@@ -221,9 +221,12 @@ makeGhcSpec0
 makeGhcSpec0 stratNames cfg ghcTyLookupEnv tcg instEnvs lenv localVars src lmap bareSpec dependencySpecs = do
   globalRdrEnv <- Ghc.tcg_rdr_env <$> Ghc.getGblEnv
   -- build up environments
-  tycEnv <- makeTycEnv1 env (tycEnv0, datacons) coreToLg simplifier methodSpecSpans
-  let tyi      = Bare.tcTyConMap   tycEnv
-  let sigEnv   = makeSigEnv  embs tyi (_gsExports src) rtEnv
+  let sigEnv  = makeSigEnv embs (Bare.tcTyConMap tycEnv0) (_gsExports src) rtEnv
+  let depMeasures = mapM (Bare.makeMeasureSpec env sigEnv name) (M.toList iSpecs2)
+  let logicFunctions =
+        either (const []) (makeLogicFunctions . mconcat) $
+          (:) <$> Bare.makeMeasureSpec env sigEnv name (name, mySpec2) <*> depMeasures
+  tycEnv <- makeTycEnv1 env (tycEnv0, datacons) coreToLg simplifier methodSpecSpans logicFunctions
   -- This spec is used to add lifted measures.
   let lSpec1   = makeLiftedSpec1 cfg src tycEnv lmap mySpec1
   -- 'mySpec' and 'specs' contain the result of the first lifting stages, see [NOTE]: REFLECT-IMPORTS
@@ -234,9 +237,8 @@ makeGhcSpec0 stratNames cfg ghcTyLookupEnv tcg instEnvs lenv localVars src lmap 
   let myRTE    = myRTEnv src env sigEnv rtEnv
   -- NB: we first compute a measure environment w/o the opaque reflections, so that we can bootstrap
   -- the signature `sig`. Then we'll add the opaque reflections before we compute `sData` and al.
-  let (dg1, measEnv0) = withDiagnostics $ makeMeasEnv      env tycEnv sigEnv       specs
+  let (dg1, measEnv0) = withDiagnostics $ makeMeasEnv      env tycEnv sigEnv       specs depMeasures
   let (dg2, (specInstances, sig)) = withDiagnostics $ makeSpecSig stratNames cfg name mySpec iSpecs2 env sigEnv tycEnv measEnv0 (_giCbs src)
-  let logicFunctions = makeLogicFunctions measEnv0
   elaboratedSig <-
     if allowTC then Bare.makeClassAuxTypes (elaborateSpecType logicFunctions coreToLg simplifier) methodSpecSpans datacons instMethods
                               >>= elaborateSig logicFunctions sig
@@ -1538,13 +1540,14 @@ makeTycEnv1 ::
   -> (Ghc.CoreExpr -> F.Expr)
   -> (Ghc.CoreExpr -> Ghc.TcRn Ghc.CoreExpr)
   -> Bare.MethodSpecSpans
+  -> LogicFunctions
   -> Ghc.TcRn Bare.TycEnv
-makeTycEnv1 env (tycEnv, datacons) coreToLg simplifier methodSpecSpans = do
+makeTycEnv1 env (tycEnv, datacons) coreToLg simplifier methodSpecSpans logicFunctions = do
   -- fst for selector generation, snd for dataconsig generation
   -- GHC reports errors in the method specifications at the method, or else at
   -- the class
   lclassdcs <- forM classdcs $ \ldc ->
-    Ghc.setSrcSpan (GM.fSrcSpan ldc) $ traverse (Bare.elaborateClassDcp coreToLg simplifier methodSpecSpans) ldc
+    Ghc.setSrcSpan (GM.fSrcSpan ldc) $ traverse (Bare.elaborateClassDcp logicFunctions coreToLg simplifier methodSpecSpans) ldc
   let recSelectors = Bare.makeRecordSelectorSigs env (dcs ++ (fmap . fmap) snd lclassdcs)
   pure $
     tycEnv {Bare.tcSelVars = recSelectors, Bare.tcDataCons = F.val <$> ((fmap . fmap) fst lclassdcs ++ dcs )}
@@ -1556,10 +1559,10 @@ makeTycEnv1 env (tycEnv, datacons) coreToLg simplifier methodSpecSpans = do
 -- | The measures that only exist in the logic, with their types. Refinements
 -- can use them together with type class methods, which requires elaborating
 -- the refinements with GHC.
-makeLogicFunctions :: Bare.MeasEnv -> LogicFunctions
-makeLogicFunctions measEnv =
+makeLogicFunctions :: Ms.MSpec SpecType Ghc.DataCon -> LogicFunctions
+makeLogicFunctions measures =
   [ (lhNameToResolvedSymbol x, msSort m)
-  | (lx, m) <- M.toList (measMap (Bare.meMeasureSpec measEnv))
+  | (lx, m) <- M.toList (measMap measures)
   , let x = val lx
   , isLogicOnly x
   ]
@@ -1570,12 +1573,15 @@ makeLogicFunctions measEnv =
 -- REBARE: formerly, makeGhcCHOP2
 -------------------------------------------------------------------------------------------
 makeMeasEnv :: Bare.Env -> Bare.TycEnv -> Bare.SigEnv -> Bare.ModSpecs ->
-               Bare.Lookup Bare.MeasEnv
+               Bare.Lookup [Ms.MSpec SpecType Ghc.DataCon] -> Bare.Lookup Bare.MeasEnv
 -------------------------------------------------------------------------------------------
-makeMeasEnv env tycEnv sigEnv specs = do
+makeMeasEnv env tycEnv sigEnv specs depMeasures = do
   (cls, mts)  <- Bare.makeClasses        env sigEnv name specs
   let dms      = Bare.makeDefaultMethods env mts
-  measures0   <- mapM (Bare.makeMeasureSpec env sigEnv name) (M.toList specs)
+  -- The measures of the dependencies are computed earlier, for elaborating
+  -- the specifications of class methods.
+  measures0   <- (:) <$> Bare.makeMeasureSpec env sigEnv name (name, M.lookupDefault mempty name specs)
+                     <*> depMeasures
   let measures = mconcat (Ms.mkMSpec' dcSelectors : measures0)
   let (cs, ms) = Bare.makeMeasureSpec'  (typeclass $ getConfig env)   measures
   let cms      = Bare.makeClassMeasureSpec measures

@@ -179,14 +179,15 @@ classDeclToDataDecl cls refinedIds = DataDecl
 --    functions. Each method type contains the full forall quantifiers
 --    instead of having them chopped off
 elaborateClassDcp
-  :: (Ghc.CoreExpr -> F.Expr)
+  :: LogicFunctions
+  -> (Ghc.CoreExpr -> F.Expr)
   -> (Ghc.CoreExpr -> Ghc.TcRn Ghc.CoreExpr)
   -> MethodSpecSpans
   -> DataConP
   -> Ghc.TcRn (DataConP, DataConP)
-elaborateClassDcp coreToLg simplifier spans dcp = do
+elaborateClassDcp logicFunctions coreToLg simplifier spans dcp = do
   t' <- flip (zipWith addCoherenceOblig) prefts
-    <$> forM (zip xs fts) (\(x, ft) -> atMethodSpec spans x (elaborateSpecType [] coreToLg simplifier ft))
+    <$> forM (zip xs fts) (\(x, ft) -> atMethodSpec spans x (elaborateSpecType logicFunctions coreToLg simplifier ft))
   let ts' = elaborateMethod (F.symbol dc) (S.fromList $ map lhNameToResolvedSymbol xs) <$> t'
   pure
     ( dcp { dcpTyArgs = zip xs (stripPred <$> ts') }
