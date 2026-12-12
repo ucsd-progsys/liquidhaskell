@@ -3,6 +3,7 @@
 import           Control.Monad
 import           Control.Monad.IO.Class (liftIO)
 import           Data.List (find, isPrefixOf)
+import           Data.String (fromString)
 import           Data.Time (getCurrentTime)
 import           Liquid.GHC.API
     ( ApiComment(ApiBlockComment)
@@ -23,6 +24,9 @@ import           Liquid.GHC.API
     )
 import           Liquid.GHC.API.Extra (addNoInlinePragmasToBinds)
 import           GHC.Hs (cid_binds)
+import           Language.Haskell.Liquid.Types.RefType (ofType, symbolRTyVar)
+import           Language.Haskell.Liquid.Types.RType (RTyVar(..), RSort)
+import           Language.Haskell.Liquid.Types.Types (SubsTy(subt))
 import           Test.Tasty
 import           Test.Tasty.HUnit
 import           Test.Tasty.Runners.AntXML
@@ -31,6 +35,9 @@ import qualified GHC as GHC
 import qualified GHC.Builtin.Names as GHC
 import qualified GHC.Builtin.Types as GHC
 import qualified GHC.Core as GHC
+import qualified GHC.Core.Type as GHC
+import qualified GHC.Core.TyCo.Compare as GHC
+import qualified GHC.Types.Var as GHC
 import qualified GHC.Data.EnumSet as EnumSet
 import qualified GHC.Data.FastString as GHC
 import qualified GHC.Data.StringBuffer as GHC
@@ -61,6 +68,7 @@ testTree =
       , testCase "deadBindingPreservation" testDeadBindingPreservation
       , testCase "exportedBindingNotInlined" testExportedBindingNotInlined
       , testCase "derivingCheck" testDerivingCheck
+      , testCase "compoundKindSubstitution" testCompoundKindSubstitution
       ]
 
 -- Tests that Liquid.GHC.API.Extra.apiComments can retrieve the comments in
@@ -396,3 +404,13 @@ testDerivingCheck = do
     collectBinders :: GHC.CoreBind -> [GHC.Id]
     collectBinders (GHC.NonRec b _) = [b]
     collectBinders (GHC.Rec pairs)  = map fst pairs
+
+-- | Substituting @k ↦ Type@ in @f :: k -> Type@ should give @f :: Type -> Type@.
+testCompoundKindSubstitution :: IO ()
+testCompoundKindSubstitution = do
+    let k@(RTV kv) = symbolRTyVar (fromString "k")
+        RTV fv = symbolRTyVar (fromString "f")
+        arrow t = GHC.mkVisFunTyMany t GHC.liftedTypeKind
+        f = RTV (GHC.setVarType fv (arrow (GHC.mkTyVarTy kv)))
+        RTV result = subt (k, ofType GHC.liftedTypeKind :: RSort) f
+    assertBool "substituted domain" (GHC.eqType (GHC.tyVarKind result) (arrow GHC.liftedTypeKind))
