@@ -2817,8 +2817,10 @@ test-suite tasty
     type:             exitcode-stdio-1.0
     main-is:          Main.hs
     other-modules:    ErrorFilterReportTests
+                    , RTypeOpTests
     hs-source-dirs:   tasty
     build-depends:    base
+                    , liquid-fixpoint
                     , mtl
                     , tasty
                     , tasty-hunit
