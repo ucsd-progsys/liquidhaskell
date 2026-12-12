@@ -75,6 +75,7 @@ library
                       Data.ByteString.Unsafe_LHAssumptions
 
                       Data.Set_LHAssumptions
+                      System.IO_LHAssumptions
 
   hs-source-dirs:     src
 
