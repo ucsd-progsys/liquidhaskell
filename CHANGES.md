@@ -32,6 +32,7 @@
   when a value of it is constructed, which was skipped when GHC eta-reduced the
   newtype axiom or wrapped a polymorphic value all at once
   [#2813](https://github.com/ucsd-progsys/liquidhaskell/issues/2813)
+  [#2817](https://github.com/ucsd-progsys/liquidhaskell/pull/2817)
 
 ## 0.9.14.1.1 (2026-06-04)
 
