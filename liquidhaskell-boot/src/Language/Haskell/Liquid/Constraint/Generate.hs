@@ -1044,9 +1044,8 @@ castTy γ t e co
         Nothing -> do
           mft <- newTypeFieldType γ tc targs
           case mft of
-            Just ft | Ghc.eqType (toType False ft) (Ghc.expandTypeSynonyms t)
-              -> castTyFrom γ ft t e
-            _ -> castTy' γ t e
+            Just ft -> castTyFrom γ ft t e
+            Nothing -> castTy' γ t e
 
 castTy γ t e (SymCo (AxiomCo ca _))
   | Just (tc, _) <- isNewtypeAxiomRule_maybe ca
@@ -1137,11 +1136,9 @@ newTypeFieldType γ tc (ts, rs)
   | Just dc <- Ghc.tyConSingleDataCon_maybe tc
   = do
       tdc <- γ ??= Ghc.dataConWorkId dc >>= refreshVV
-      let (αs, _, _) = bkUniv tdc
-      return $ if length αs /= length ts then Nothing else
-        case safeBkArrow (defaultPvs (instantiatePvs (instantiateTys tdc ts) (reverse rs))) of
-          ((_, _, [ft], _), _) -> Just ft
-          _                    -> Nothing
+      return $ case safeBkArrow (defaultPvs (instantiateDataCon tdc ts rs)) of
+        ((_, _, [ft], _), _) -> Just ft
+        _                    -> Nothing
   | otherwise
   = return Nothing
 
@@ -1354,7 +1351,7 @@ altReft _ _ _            = panic Nothing "Constraint : altReft"
 unfoldR :: SpecType -> SpecType -> [Var] -> (SpecType, [SpecType], SpecType)
 unfoldR td (RApp _ ts rs _) ys = (t3, tvys ++ yts, ignoreOblig rt)
   where
-        tbody                = instantiatePvs (instantiateTys td ts) (reverse rs)
+        tbody                = instantiateDataCon td ts rs
         ((ys0,_,yts',_), rt) = safeBkArrow (F.notracepp msg $ defaultPvs $ instantiateTys tbody tvs')
         msg                  = "INST-TY: " ++ F.showpp (td, ts, tbody, ys, tvs')
         yts''                = zipWith F.subst sus (yts'++[rt])
@@ -1366,6 +1363,12 @@ unfoldR td (RApp _ ts rs _) ys = (t3, tvys ++ yts, ignoreOblig rt)
         tvys                 = ofType . varType <$> αs
 
 unfoldR _  _                _  = panic Nothing "Constraint.hs : unfoldR"
+
+-- | The type of a data constructor at the type and predicate arguments of a
+-- value of its type, as used for a @case@ alternative ('unfoldR') or a
+-- @newtype@ unwrap ('newTypeFieldType').
+instantiateDataCon :: SpecType -> [SpecType] -> [SpecProp] -> SpecType
+instantiateDataCon td ts rs = instantiatePvs (instantiateTys td ts) (reverse rs)
 
 instantiateTys :: SpecType -> [SpecType] -> SpecType
 instantiateTys = L.foldl' go
