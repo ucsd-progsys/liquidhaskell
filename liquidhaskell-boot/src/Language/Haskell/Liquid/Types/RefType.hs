@@ -1142,8 +1142,8 @@ subts :: (SubsTy tv ty c) => [(tv, ty)] -> c -> c
 subts = flip (foldr subt)
 
 instance SubsTy RTyVar (RType RTyCon RTyVar NoReft) RTyVar where
-  subt (RTV x, t) (RTV z) | isTyVar z, tyVarKind z == TyVarTy x
-    = RTV (setVarType z $ toType False t)
+  subt (RTV x, t) (RTV z) | isTyVar z
+    = RTV (setVarType z $ Ghc.substTyWith [x] [toType False t] (tyVarKind z))
   subt _ v
     = v
 
