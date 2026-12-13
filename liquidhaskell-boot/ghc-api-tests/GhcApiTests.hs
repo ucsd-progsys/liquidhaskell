@@ -14,6 +14,7 @@ import           Liquid.GHC.API
     , apiCommentsParsedSource
     , InstDecl(ClsInstD)
     , hsGroupInstDecls
+    , isNewtypeAxiomRule_maybe
     , occNameString
     , pAT_ERROR_ID
     , showPprQualified
@@ -31,6 +32,8 @@ import qualified GHC as GHC
 import qualified GHC.Builtin.Names as GHC
 import qualified GHC.Builtin.Types as GHC
 import qualified GHC.Core as GHC
+import qualified GHC.Core.Coercion as GHC
+import           GHC.Core.TyCo.Rep (Coercion(AppCo, AxiomCo, SymCo, TransCo))
 import qualified GHC.Data.EnumSet as EnumSet
 import qualified GHC.Data.FastString as GHC
 import qualified GHC.Data.StringBuffer as GHC
@@ -38,6 +41,7 @@ import qualified GHC.Driver.Main as GHC (hscDesugar)
 import qualified GHC.Parser as Parser
 import qualified GHC.Parser.Lexer as GHC
 import qualified GHC.Types.Id as GHC
+import qualified GHC.Types.Var as GHC
 import qualified GHC.Types.Name as GHC
 import qualified GHC.Types.SrcLoc as GHC
 import qualified GHC.Unit.Module.ModGuts as GHC
@@ -61,6 +65,18 @@ testTree =
       , testCase "deadBindingPreservation" testDeadBindingPreservation
       , testCase "exportedBindingNotInlined" testExportedBindingNotInlined
       , testCase "derivingCheck" testDerivingCheck
+      , testCase "newtypeUnwrapDesugaring" testNewtypeUnwrapDesugaring
+      , testCase "newtypeWrapDesugaring" testNewtypeWrapDesugaring
+      , testCase "newtypeParamUnwrapDesugaring" testNewtypeParamUnwrapDesugaring
+      , testCase "newtypeParamWrapDesugaring" testNewtypeParamWrapDesugaring
+      , testCase "newtypeEtaReducedUnwrapDesugaring" testNewtypeEtaReducedUnwrapDesugaring
+      , testCase "newtypeEtaReducedWrapDesugaring" testNewtypeEtaReducedWrapDesugaring
+      , testCase "newtypeNestedDesugaring" testNewtypeNestedDesugaring
+      , testCase "newtypePolyWrapDesugaring" testNewtypePolyWrapDesugaring
+      , testCase "newtypePolyWrapBinderIsTypeVar" testNewtypePolyWrapBinderIsTypeVar
+      , testCase "newtypeEtaReducedWrapSymAppOrder" testNewtypeEtaReducedWrapSymAppOrder
+      , testCase "newtypePolyArgWrapIsNotForAllCo" testNewtypePolyArgWrapIsNotForAllCo
+      , testCase "newtypeMonoWrapIsNotForAllCo" testNewtypeMonoWrapIsNotForAllCo
       ]
 
 -- Tests that Liquid.GHC.API.Extra.apiComments can retrieve the comments in
@@ -396,3 +412,235 @@ testDerivingCheck = do
     collectBinders :: GHC.CoreBind -> [GHC.Id]
     collectBinders (GHC.NonRec b _) = [b]
     collectBinders (GHC.Rec pairs)  = map fst pairs
+
+-- | The newtype whose axiom the coercion is, ignoring 'AppCo' applications
+-- (GHC eta-reduces the axioms of newtypes with parameters), together with
+-- the number of such applications.
+newtypeCoercion :: Coercion -> Maybe (String, Int)
+newtypeCoercion co = case co of
+    AxiomCo ca _
+      | Just (tc, _) <- isNewtypeAxiomRule_maybe ca
+      -> Just (occNameString (GHC.getOccName tc), 0)
+    AppCo co' _ -> fmap (fmap (+1)) (newtypeCoercion co')
+    _ -> Nothing
+
+-- | Matches @e |> co@ where @co@ unwraps a newtype.
+unwrapCast :: GHC.CoreExpr -> Maybe (GHC.CoreExpr, (String, Int))
+unwrapCast (untick -> GHC.Cast e co) = (,) e <$> newtypeCoercion co
+unwrapCast _ = Nothing
+
+-- | Matches @e |> Sym co@ where @co@ unwraps a newtype. When the axiom is
+-- applied to type arguments, GHC may place the 'SymCo' either around or
+-- inside the 'AppCo'.
+wrapCast :: GHC.CoreExpr -> Maybe (GHC.CoreExpr, (String, Int))
+wrapCast (untick -> GHC.Cast e co) = (,) e <$> go co
+  where
+    go (SymCo co') = newtypeCoercion co'
+    go (AppCo co' _) = fmap (fmap (+1)) (go co')
+    go _ = Nothing
+wrapCast _ = Nothing
+
+-- | Checks that the binding @name@ of the given source is a lambda whose body
+-- is a cast of the lambda-bound variable, as recognized by @matchCast@, with
+-- the expected newtype name and number of 'AppCo' applications.
+checkNewtypeCast
+  :: (GHC.CoreExpr -> Maybe (GHC.CoreExpr, (String, Int)))
+  -> (String, Int) -> String -> String -> [String] -> IO ()
+checkNewtypeCast matchCast expected modName name body = do
+    let inputSource = unlines $ ("module " ++ modName ++ " where") : body
+        isExpectedDesugaring p = case findExpr name p of
+          Just (Lam x (matchCast -> Just (Var x', nt))) -> x == x' && nt == expected
+          _ -> False
+    coreProgram <- compileToCore modName inputSource
+    unless (isExpectedDesugaring coreProgram) $
+      fail $ unlines $
+        "Unexpected desugaring:" : map showPprQualified coreProgram
+
+-- | Unwrapping a newtype desugars to a cast with the axiom of the newtype,
+-- without a case expression.
+--
+-- f = \ (ds :: N) -> ds |> N:R:N
+testNewtypeUnwrapDesugaring :: IO ()
+testNewtypeUnwrapDesugaring =
+    checkNewtypeCast unwrapCast ("N", 0) "NewtypeUnwrapDesugaring" "f"
+      [ "newtype N = N Int"
+      , "f :: N -> Int"
+      , "f (N x) = x"
+      ]
+
+-- | Wrapping a newtype desugars to a cast with the symmetric axiom.
+--
+-- g = \ (x :: Int) -> x |> Sym N:R:N
+testNewtypeWrapDesugaring :: IO ()
+testNewtypeWrapDesugaring =
+    checkNewtypeCast wrapCast ("N", 0) "NewtypeWrapDesugaring" "g"
+      [ "newtype N = N Int"
+      , "g :: Int -> N"
+      , "g x = N x"
+      ]
+
+-- | Unwrapping a newtype whose field is its type parameter produces a plain
+-- axiom cast. The axiom is not eta-reduced, so no 'AppCo' is expected.
+--
+-- use = \ (ds :: Approved Int) -> ds |> N:Approved[0] <Int>_N
+testNewtypeParamUnwrapDesugaring :: IO ()
+testNewtypeParamUnwrapDesugaring =
+    checkNewtypeCast unwrapCast ("Approved", 0) "NewtypeParamUnwrapDesugaring" "use"
+      [ "newtype Approved a = Approved a"
+      , "use :: Approved Int -> Int"
+      , "use (Approved n) = n"
+      ]
+
+-- | Wrapping a newtype whose field is its type parameter.
+--
+-- approve = \ (n :: Int) -> n |> Sym (N:Approved[0] <Int>_N)
+testNewtypeParamWrapDesugaring :: IO ()
+testNewtypeParamWrapDesugaring =
+    checkNewtypeCast wrapCast ("Approved", 0) "NewtypeParamWrapDesugaring" "approve"
+      [ "newtype Approved a = Approved a"
+      , "approve :: Int -> Approved Int"
+      , "approve n = Approved n"
+      ]
+
+-- | GHC eta-reduces the axiom of a newtype when possible, and applies it to
+-- the remaining type arguments with 'AppCo'.
+--
+-- useMany = \ (ds :: Many Int) -> ds |> (N:Many[0] <>_N) <Int>_N
+testNewtypeEtaReducedUnwrapDesugaring :: IO ()
+testNewtypeEtaReducedUnwrapDesugaring =
+    checkNewtypeCast unwrapCast ("Many", 1) "NewtypeEtaReducedUnwrapDesugaring" "useMany"
+      [ "newtype Many a = Many [a]"
+      , "useMany :: Many Int -> [Int]"
+      , "useMany (Many xs) = xs"
+      ]
+
+-- | Wrapping a newtype with an eta-reduced axiom.
+--
+-- mkMany = \ (xs :: [Int]) -> xs |> Sym ((N:Many[0] <>_N) <Int>_N)
+testNewtypeEtaReducedWrapDesugaring :: IO ()
+testNewtypeEtaReducedWrapDesugaring =
+    checkNewtypeCast wrapCast ("Many", 1) "NewtypeEtaReducedWrapDesugaring" "mkMany"
+      [ "newtype Many a = Many [a]"
+      , "mkMany :: [Int] -> Many Int"
+      , "mkMany xs = Many xs"
+      ]
+
+-- | Compiles the source and returns the coercion of the cast that is the
+-- body of the binding @name@, failing with the Core dump otherwise.
+castCoercionOf :: String -> String -> [String] -> IO Coercion
+castCoercionOf modName name body = do
+    coreProgram <- compileToCore modName $
+      unlines $ ("module " ++ modName ++ " where") : body
+    case stripTyLams <$> findExpr name coreProgram of
+      Just (untick -> GHC.Cast _ co) -> return co
+      _ -> fail $ unlines $
+        "Unexpected desugaring:" : map showPprQualified coreProgram
+  where
+    stripTyLams (Lam b e) | GHC.isTyVar b = stripTyLams e
+    stripTyLams e = e
+
+failWithCoercion :: String -> Coercion -> IO a
+failWithCoercion msg co = fail $ msg ++ ": " ++ showPprQualified co
+
+polyNewtypeSource :: [String]
+polyNewtypeSource =
+    [ "newtype NT a = NT [a]"
+    , "empty :: NT a"
+    , "empty = NT []"
+    , "emptyInt :: NT Int"
+    , "emptyInt = NT []"
+    , "two :: NT Int"
+    , "two = NT [1, 2]"
+    , "emptyLists :: NT [a]"
+    , "emptyLists = NT [[]]"
+    ]
+
+-- | A polymorphic value of a newtype is wrapped all at once, with a cast
+-- whose coercion quantifies over the type variable and wraps the newtype.
+--
+-- empty = [] |> (forall a. Sym (N:NT <a>_N))
+testNewtypePolyWrapDesugaring :: IO ()
+testNewtypePolyWrapDesugaring = do
+    co <- castCoercionOf "NewtypePolyWrapDesugaring" "empty" polyNewtypeSource
+    case GHC.splitForAllCo_ty_maybe co of
+      Just (_, _, _, _, co')
+        | Just ("NT", _) <- wrapCoercion co' -> return ()
+      _ -> failWithCoercion "Unexpected coercion" co
+
+-- | The type variable bound by the quantified coercion of a polymorphic
+-- wrap is a type variable of the same kind as the newtype parameter.
+testNewtypePolyWrapBinderIsTypeVar :: IO ()
+testNewtypePolyWrapBinderIsTypeVar = do
+    co <- castCoercionOf "NewtypePolyWrapBinder" "empty" polyNewtypeSource
+    case GHC.splitForAllCo_ty_maybe co of
+      Just (a, _, _, k_co, _)
+        | not (GHC.isCoVar a)
+        , GHC.isReflCo k_co
+        -> return ()
+      _ -> failWithCoercion "Unexpected quantified coercion" co
+
+-- | A monomorphic wrap of a newtype whose axiom is eta-reduced applies the
+-- symmetric axiom to the type arguments: the 'SymCo' is below the 'AppCo'.
+--
+-- emptyInt = [] |> (Sym N:NT <>_N) <Int>_N
+testNewtypeEtaReducedWrapSymAppOrder :: IO ()
+testNewtypeEtaReducedWrapSymAppOrder = do
+    co <- castCoercionOf "NewtypeEtaReducedWrapOrder" "emptyInt" polyNewtypeSource
+    case co of
+      AppCo (SymCo (AxiomCo _ _)) _
+        | Just ("NT", 1) <- wrapCoercion co -> return ()
+      _ -> failWithCoercion "Unexpected coercion" co
+
+-- | A wrap of a value that is polymorphic in the type argument of the
+-- newtype, but not wrapped all at once, is not a quantified coercion.
+testNewtypePolyArgWrapIsNotForAllCo :: IO ()
+testNewtypePolyArgWrapIsNotForAllCo = do
+    co <- castCoercionOf "NewtypePolyArgWrap" "emptyLists" polyNewtypeSource
+    case (GHC.splitForAllCo_ty_maybe co, wrapCoercion co) of
+      (Nothing, Just ("NT", _)) -> return ()
+      _ -> failWithCoercion "Unexpected coercion" co
+
+-- | Monomorphic wraps are not quantified coercions.
+testNewtypeMonoWrapIsNotForAllCo :: IO ()
+testNewtypeMonoWrapIsNotForAllCo = forM_ ["two", "emptyInt"] $ \name -> do
+    co <- castCoercionOf "NewtypeMonoWrap" name polyNewtypeSource
+    case GHC.splitForAllCo_ty_maybe co of
+      Nothing -> return ()
+      Just _ -> failWithCoercion ("Unexpected quantified coercion in " ++ name) co
+
+-- | The newtype wrapped by a coercion, with the number of 'AppCo'
+-- applications. The 'SymCo' may be above or below the 'AppCo's.
+wrapCoercion :: Coercion -> Maybe (String, Int)
+wrapCoercion co = case co of
+    SymCo co' -> newtypeCoercion co'
+    AppCo co' _ -> fmap (fmap (+1)) (wrapCoercion co')
+    _ -> Nothing
+
+-- | Tests how unwrapping nested newtypes desugars.
+testNewtypeNestedDesugaring :: IO ()
+testNewtypeNestedDesugaring = do
+    let inputSource = unlines
+          [ "module NewtypeNestedDesugaring where"
+          , "newtype B = B Int"
+          , "newtype A = A B"
+          , "f :: A -> Int"
+          , "f (A (B x)) = x"
+          ]
+
+        -- Expected desugaring: a single cast with the composition of the
+        -- axioms of both newtypes.
+        --
+        -- f = \ (ds :: A) -> ds |> (N:A ; N:B)
+        --
+        isExpectedDesugaring p = case findExpr "f" p of
+          Just f
+            | Lam x (untick -> GHC.Cast (Var x') (TransCo co1 co2)) <- f
+            , Just ("A", 0) <- newtypeCoercion co1
+            , Just ("B", 0) <- newtypeCoercion co2
+            -> x == x'
+          _ -> False
+
+    coreProgram <- compileToCore "NewtypeNestedDesugaring" inputSource
+    unless (isExpectedDesugaring coreProgram) $
+      fail $ unlines $
+        "Unexpected desugaring:" : map showPprQualified coreProgram
