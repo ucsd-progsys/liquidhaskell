@@ -41,6 +41,7 @@
   unwrapping them, and check the `{-@ newtype @-}` specification of an inner
   newtype when wrapping, which was skipped before
   [#2819](https://github.com/ucsd-progsys/liquidhaskell/issues/2819)
+  [#2820](https://github.com/ucsd-progsys/liquidhaskell/pull/2820)
 
 ## 0.9.14.1.1 (2026-06-04)
 
