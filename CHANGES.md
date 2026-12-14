@@ -42,6 +42,10 @@
   newtype axiom or wrapped a polymorphic value all at once
   [#2813](https://github.com/ucsd-progsys/liquidhaskell/issues/2813)
   [#2817](https://github.com/ucsd-progsys/liquidhaskell/pull/2817)
+- Check the right-hand side of pattern bindings that bind no variables, like
+  `let () = e`, which GHC's simple optimizer used to drop before LH could see
+  it
+  [#2714](https://github.com/ucsd-progsys/liquidhaskell/issues/2714)
 
 ## 0.9.14.1.1 (2026-06-04)
 
