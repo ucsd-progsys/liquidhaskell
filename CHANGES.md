@@ -52,6 +52,10 @@
   it
   [#2714](https://github.com/ucsd-progsys/liquidhaskell/issues/2714)
   [#2823](https://github.com/ucsd-progsys/liquidhaskell/pull/2823)
+- With PLE, unfold local functions defined with `let` or `where`, like
+  `where p = churchPair x y`, where they are applied, as is done for the same
+  expression written inline. They are given to PLE as local rewrites
+  [#2707](https://github.com/ucsd-progsys/liquidhaskell/issues/2707)
 
 ## 0.9.14.1.2 (2026-12-01)
 
