@@ -56,6 +56,7 @@
   with a context, like `instance C T => C Int`. Its dictionary function was
   given a sort without the dictionary arguments, which caused a sort error
   [#2799](https://github.com/ucsd-progsys/liquidhaskell/issues/2799)
+  [#2825](https://github.com/ucsd-progsys/liquidhaskell/pull/2825)
 
 ## 0.9.14.1.2 (2026-12-01)
 
