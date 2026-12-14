@@ -9,6 +9,7 @@
 module Language.Haskell.Liquid.Bare.Check
   ( checkTargetSpec
   , checkBareSpec
+  , checkCtorSpecs
   , checkTargetSrc
   , checkStratTys
   , checkADTRefinement
@@ -179,6 +180,29 @@ checkBareSpec sp
     reflects  = S.map (fmap getLHNameSymbol) (Ms.reflects sp)
     measures  = fmap getLHNameSymbol . msName <$> Ms.measures sp
     fields    = map (fmap getLHNameSymbol) $ concatMap dataDeclFields (Ms.dataDecls sp)
+
+-- | Check that no data constructor is refined both in a @data@ declaration and
+-- with a signature. It would get both types, which could contradict each other.
+--
+-- > {-@ data T = A { x :: {v:Int | v > 0} } @-}
+-- > {-@ A :: {v:Int | v < 0} -> T @-} -- Rejected
+--
+-- This is only for the spec of the module being checked. The lifted specs of
+-- the dependencies have both, because 'makeLiftedSpec' adds the types of the
+-- data constructors to the assumed signatures.
+checkCtorSpecs :: Ms.BareSpec -> Either Diagnostics ()
+checkCtorSpecs sp
+  | null errs = Right ()
+  | otherwise = Left (mkDiagnostics mempty errs)
+  where
+    errs =
+      [ ErrDupSpecs (GM.fSrcSpan x) (pprint n) (map GM.fSrcSpan [x, dc])
+      | x <- map fst (Ms.sigs sp ++ Ms.asmSigs sp)
+      , Just n <- [getLHGHCName (val x)]
+      , dc <- dataDeclCtors
+      , getLHGHCName (val dc) == Just n
+      ]
+    dataDeclCtors = [ dcName dc | dd <- Ms.dataDecls sp, dc <- concat (tycDCons dd) ]
 
 dataDeclFields :: DataDecl -> [F.Located LHName]
 dataDeclFields = filter (not . GM.isTmpSymbol . getLHNameSymbol . F.val)

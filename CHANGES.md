@@ -2,6 +2,10 @@
 
 ## Next
 
+- Reject a data constructor that is refined both in a `data` declaration and
+  with a signature. It used to get both types, which could contradict each
+  other
+  [#2821](https://github.com/ucsd-progsys/liquidhaskell/issues/2821)
 - Accept and check the constructors of a stratified type when they are refined
   in a `data` declaration, as is done when they are refined with signatures.
   Refining a stratified constructor in both places is an error

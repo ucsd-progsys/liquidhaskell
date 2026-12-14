@@ -611,6 +611,8 @@ executable errors
                     , BadSyn2
                     , BadSyn3
                     , BadSyn4
+                    , CtorDataAndAssume
+                    , CtorDataAndSig
                     , CyclicExprAlias0
                     , CyclicExprAlias1
                     , CyclicExprAlias2
