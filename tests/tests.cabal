@@ -702,6 +702,8 @@ executable errors
                     , StratNoRefCtor
                     , StratNotAdt
                     , StratRecOccNotSmall
+                    , StratRecOccNotSmallData
+                    , StratCtorDataAndSig
 
     build-depends:    base
                     , liquid-prelude
@@ -1339,6 +1341,7 @@ executable unit-neg
                     , T1814
                     , T1907
                     , T2512
+                    , T2714
                     , T602
                     , T743
                     , T743_mini
@@ -1670,6 +1673,7 @@ executable unit-pos-3
                     , NumRefl
                     , NumRefl1
                     , StratVal
+                    , StratValData
                     , Streams
                     , StrictPair0
                     , StrictPair1
@@ -1770,6 +1774,7 @@ executable unit-pos-3
                     , T2535
                     , T2579
                     , T2619
+                    , T2714
                     , T2736
                     , T385
                     , T531

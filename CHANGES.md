@@ -2,6 +2,11 @@
 
 ## Next
 
+- Accept and check the constructors of a stratified type when they are refined
+  in a `data` declaration, as is done when they are refined with signatures.
+  Refining a stratified constructor in both places is an error
+  [#2793](https://github.com/ucsd-progsys/liquidhaskell/issues/2793)
+  [#2802](https://github.com/ucsd-progsys/liquidhaskell/pull/2802)
 - Reject refinements on the return type of data constructors given in
   `data ... where` declarations unless `--allow-unsafe-constructors` is set, as
   is already done for constructor signatures
@@ -42,6 +47,11 @@
   newtype when wrapping, which was skipped before
   [#2819](https://github.com/ucsd-progsys/liquidhaskell/issues/2819)
   [#2820](https://github.com/ucsd-progsys/liquidhaskell/pull/2820)
+- Check the right-hand side of pattern bindings that bind no variables, like
+  `let () = e`, which GHC's simple optimizer used to drop before LH could see
+  it
+  [#2714](https://github.com/ucsd-progsys/liquidhaskell/issues/2714)
+  [#2823](https://github.com/ucsd-progsys/liquidhaskell/pull/2823)
 
 ## 0.9.14.1.1 (2026-06-04)
 
