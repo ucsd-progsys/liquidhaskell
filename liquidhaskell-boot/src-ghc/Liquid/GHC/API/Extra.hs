@@ -192,14 +192,14 @@ addNoInlinePragmasToBinds tcg = tcg{ tcg_binds = go (tcg_binds tcg) }
           { abe_poly = markId poly
           , abe_mono = markId mono }
 
--- | Gives a name to the pattern bindings that bind no variables, turning
--- @() = e@ into @x\@() = e@ for a fresh @x@ that is marked as exported.
+-- | Gives an exported name to the pattern bindings that bind no variables.
 --
--- The desugarer binds the right-hand side of such a pattern binding to a
--- fresh @ds@ variable, which nothing uses, so the simple optimizer drops it
--- together with @e@, and LH never checks @e@ (#2714). Naming the binding
--- makes the simple optimizer keep it, in the same way that
--- 'addNoInlinePragmasToBinds' keeps the bindings in the original program.
+-- For instance, @let () = e@ becomes @let x\@() = e@ for a fresh @x@ that is
+-- marked as exported. This signals to the simple optimizer that the binding
+-- needs to be kept for constraint generation.
+--
+-- When the pattern binds variables, 'addNoInlinePragmasToBinds' already
+-- arranges to preserve them.
 nameUnboundPatBinds :: TcGblEnv -> IO TcGblEnv
 nameUnboundPatBinds tcg = do
     us <- mkSplitUniqSupply 'l'
