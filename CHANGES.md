@@ -46,6 +46,7 @@
   `let () = e`, which GHC's simple optimizer used to drop before LH could see
   it
   [#2714](https://github.com/ucsd-progsys/liquidhaskell/issues/2714)
+  [#2823](https://github.com/ucsd-progsys/liquidhaskell/pull/2823)
 
 ## 0.9.14.1.1 (2026-06-04)
 
