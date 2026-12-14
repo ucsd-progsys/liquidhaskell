@@ -1014,3 +1014,33 @@ prependGHCRealQual = varQual_RDR realModule
 
 isFromGHCReal :: NamedThing a => a -> Bool
 isFromGHCReal x = Ghc.nameModule_maybe (Ghc.getName x) == Just realModule
+
+--------------------------------------------------------------------------------
+-- | Newtype coercions ---------------------------------------------------------
+--------------------------------------------------------------------------------
+
+-- | The newtype unwrapped by a coercion @NT ts ~ Rep@, if it is one. When
+-- possible, GHC eta-reduces the axiom of a newtype (e.g. @NT ~ []@ for
+-- @newtype NT a = NT [a]@) and applies it to the remaining type arguments
+-- with 'AppCo'.
+newTypeUnwrap :: Coercion -> Maybe TyCon
+newTypeUnwrap (AxiomCo ca _) = fst <$> isNewtypeAxiomRule_maybe ca
+newTypeUnwrap (AppCo co _)   = newTypeUnwrap co
+newTypeUnwrap _              = Nothing
+
+-- | The newtype wrapped by a coercion @Rep ~ NT ts@, if it is one. As in
+-- 'newTypeUnwrap', the axiom may be eta-reduced and applied with 'AppCo',
+-- either before or after it is flipped with 'SymCo'.
+newTypeWrap :: Coercion -> Maybe TyCon
+newTypeWrap (SymCo co)   = newTypeUnwrap co
+newTypeWrap (AppCo co _) = newTypeWrap co
+newTypeWrap _            = Nothing
+
+-- | Whether a coercion is a sequence of newtype wraps and unwraps joined with
+-- 'TransCo', as GHC produces for nested newtypes, e.g. @N:A ; N:B@ to unwrap
+-- @newtype A = A B@ and @newtype B = B Int@.
+isNewTypeSteps :: Coercion -> Bool
+isNewTypeSteps (TransCo co1 co2) = isNewTypeStep co1 && isNewTypeStep co2
+  where
+    isNewTypeStep co = isNewTypeSteps co || isJust (newTypeUnwrap co) || isJust (newTypeWrap co)
+isNewTypeSteps _ = False
