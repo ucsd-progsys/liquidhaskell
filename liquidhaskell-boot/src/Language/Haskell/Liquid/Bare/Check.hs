@@ -233,7 +233,7 @@ checkTargetSpec specs src env cbs tsp
                         (runReader (foldMapM (checkBind bsc "constructor"  emb tcEnv env) (txCtors $ gsCtors      (gsData tsp))) ef)
                      <> runReader (foldMapM (checkBind bsc "assume"       emb tcEnv env) (gsAsmSigs    (gsSig tsp))) ef
                      <> runReader (foldMapM (checkBind bsc "reflect"      emb tcEnv env . (\sig@(_,s) -> F.notracepp (show (ty_info (toRTypeRep (F.val s)))) sig)) (gsRefSigs (gsSig tsp))) ef
-                     <> runReader (checkTySigs bsc cbs            emb tcEnv env                (gsSig tsp)) ef
+                     <> runReader (checkTySigs bsc allowTC cbs    emb tcEnv env                (gsSig tsp)) ef
                      -- ++ mapMaybe (checkTerminationExpr             emb       env) (gsTexprs     (gsSig  sp))
                      <> runReader (foldMapM (checkBind bsc "class method" emb tcEnv env) (clsSigs      (gsSig tsp))) ef
                      <> runReader (foldMapM (checkInv bsc emb tcEnv env)                 (gsInvariants (gsData tsp))) ef
@@ -272,6 +272,7 @@ checkTargetSpec specs src env cbs tsp
     sigs             = gsTySigs (gsSig tsp) ++ gsAsmSigs (gsSig tsp) ++ gsCtors (gsData tsp)
     -- allowTC          = typeclass (getConfig sp)
     bsc              = bscope (getConfig tsp)
+    allowTC          = typeclass (getConfig tsp)
     noPrune          = not (pruneFlag tsp)
     txCtors ts       = [(v, fmap (mapReft (mapReftField (F.filterUnMatched temps))) t) | (v, t) <- ts]
     temps            = F.makeTemplates $ gsUnsorted $ gsData tsp
@@ -344,6 +345,7 @@ checkPlugged xs = mkDiagnostics mempty (map mkError (filter (hasHoleTy . val . s
 
 --------------------------------------------------------------------------------
 checkTySigs :: BScope
+            -> Bool
             -> [CoreBind]
             -> F.TCEmb TyCon
             -> Bare.TyConMap
@@ -351,7 +353,7 @@ checkTySigs :: BScope
             -> GhcSpecSig
             -> ElabM Diagnostics
 --------------------------------------------------------------------------------
-checkTySigs bsc cbs emb tcEnv senv sig =
+checkTySigs bsc allowTC cbs emb tcEnv senv sig =
   do ef <- ask
      pure $ mconcat (runReader (traverse (check senv) topTs) ef)
                    -- = concatMap (check env) topTs
@@ -373,7 +375,7 @@ checkTySigs bsc cbs emb tcEnv senv sig =
                        , bindF = \env acc v -> runReader (errs env v) ef <> acc
                        , exprF = \_   acc _ -> acc
                        }
-    vSort            = Bare.varSortedReft emb
+    vSort            = Bare.varSortedReft allowTC emb
     errs :: F.SEnv F.SortedReft -> Var -> ElabM Diagnostics
     errs env v       = case M.lookup v locTm of
                          Nothing -> pure emptyDiagnostics
