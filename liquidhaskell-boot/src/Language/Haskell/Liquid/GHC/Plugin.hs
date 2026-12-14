@@ -320,7 +320,7 @@ liquidCheckModule cfg0 ms tcg specs = do
 
 mkPipelineData :: (GhcMonad m) => ModSummary -> TcGblEnv -> [BPspec] -> m PipelineData
 mkPipelineData ms tcg0 specs = do
-    let tcg = addNoInlinePragmasToBinds tcg0
+    tcg <- liftIO $ nameUnboundPatBinds (addNoInlinePragmasToBinds tcg0)
 
     unoptimisedGuts <- withSession $ \hsc_env ->
         let lcl_hsc_env = hscUpdateFlags (noWarnings . desugarerDynFlags) hsc_env in

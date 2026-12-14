@@ -7,6 +7,7 @@ module Liquid.GHC.API.Extra (
     module StableModule
   , ApiComment(..)
   , addNoInlinePragmasToBinds
+  , nameUnboundPatBinds
   , apiComments
   , apiCommentsParsedSource
   , dataConSig
@@ -35,7 +36,8 @@ import GHC.Clock (getMonotonicTimeNSec)
 import           Liquid.GHC.API.StableModule      as StableModule
 import GHC hiding (modInfoLookupName)
 import Data.Data (Data, gmapQr, gmapT)
-import Data.Generics (extQ, extT)
+import Data.Generics (everywhereM, extQ, extT, mkM)
+import Control.Monad.State.Strict (State, evalState, state)
 import Data.Foldable                  (asum)
 import Data.List                      (sortOn)
 import qualified Data.Map as Map
@@ -56,6 +58,7 @@ import GHC.Types.Name                 (isSystemName, nameModule_maybe, occNameFS
 import GHC.Types.Name.Reader          (nameRdrName)
 import GHC.Types.SrcLoc               as Ghc
 import GHC.Types.Unique               (getUnique, hasKey)
+import GHC.Types.Unique.Supply        (UniqSupply, mkSplitUniqSupply, takeUniqFromSupply)
 
 import GHC.Utils.Error                as Ghc
 import GHC.Utils.Logger               as Ghc
@@ -188,6 +191,29 @@ addNoInlinePragmasToBinds tcg = tcg{ tcg_binds = go (tcg_binds tcg) }
                        , abe_mono = mono } = abe
           { abe_poly = markId poly
           , abe_mono = markId mono }
+
+-- | Gives an exported name to the pattern bindings that bind no variables.
+--
+-- For instance, @let () = e@ becomes @let x\@() = e@ for a fresh @x@ that is
+-- marked as exported. This signals to the simple optimizer that the binding
+-- needs to be kept for constraint generation.
+--
+-- When the pattern binds variables, 'addNoInlinePragmasToBinds' already
+-- arranges to preserve them.
+nameUnboundPatBinds :: TcGblEnv -> IO TcGblEnv
+nameUnboundPatBinds tcg = do
+    us <- mkSplitUniqSupply 'l'
+    return tcg{ tcg_binds = evalState (everywhereM (mkM nameBind) (tcg_binds tcg)) us }
+  where
+    nameBind :: HsBind GhcTc -> State UniqSupply (HsBind GhcTc)
+    nameBind bind@PatBind{ pat_lhs = lpat@(L l _), pat_ext = (ty, _) }
+      | null (collectPatBinders CollNoDictBinders lpat)
+      = do
+          u <- state takeUniqFromSupply
+          let x = setIdExported $
+                    mkSysLocal (fsLit "lq_pat") u ManyTy ty `setInlinePragma` neverInlinePragma
+          return bind{ pat_lhs = L l (AsPat noExtField (noLocA x) lpat) }
+    nameBind bind = return bind
 
 -- | Tells if a case alternative calls to patError
 isPatErrorAlt :: CoreAlt -> Bool
