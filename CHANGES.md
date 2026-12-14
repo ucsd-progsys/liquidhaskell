@@ -53,7 +53,7 @@
   [#2714](https://github.com/ucsd-progsys/liquidhaskell/issues/2714)
   [#2823](https://github.com/ucsd-progsys/liquidhaskell/pull/2823)
 
-## 0.9.14.1.1 (2026-06-04)
+## 0.9.14.1.2 (2026-12-01)
 
 - Reject `ple` and `automatic-instances` annotations in modules that enable
   neither `--ple-local` nor `--ple`
