@@ -42,6 +42,11 @@
   newtype axiom or wrapped a polymorphic value all at once
   [#2813](https://github.com/ucsd-progsys/liquidhaskell/issues/2813)
   [#2817](https://github.com/ucsd-progsys/liquidhaskell/pull/2817)
+- Handle nested newtypes like single-level ones: keep the refinements when
+  unwrapping them, and check the `{-@ newtype @-}` specification of an inner
+  newtype when wrapping, which was skipped before
+  [#2819](https://github.com/ucsd-progsys/liquidhaskell/issues/2819)
+  [#2820](https://github.com/ucsd-progsys/liquidhaskell/pull/2820)
 - Check the right-hand side of pattern bindings that bind no variables, like
   `let () = e`, which GHC's simple optimizer used to drop before LH could see
   it

@@ -1077,6 +1077,7 @@ executable datacon-pos
                     , T1777
                     , T2808
                     , T2813
+                    , T2819
 
     build-depends:    base
                     , liquid-prelude
@@ -1107,6 +1108,9 @@ executable datacon-neg
                     , T2808
                     , T2813
                     , T2813Poly
+                    , T2819
+                    , T2819Poly
+                    , T2819Unwrap
 
     build-depends:    base
                     , liquid-prelude
