@@ -2540,6 +2540,7 @@ executable ple-pos
                     , T1424
                     , T2582
                     , T2652
+                    , T2707
                     , TestLF780
                     , Tmp1
                     , Tmp
@@ -2595,6 +2596,7 @@ executable ple-neg
                     , T1371_Tick
                     , T1409
                     , T1424
+                    , T2707
 
     build-depends:    base
                     , liquid-prelude

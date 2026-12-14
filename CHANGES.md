@@ -52,6 +52,11 @@
   it
   [#2714](https://github.com/ucsd-progsys/liquidhaskell/issues/2714)
   [#2823](https://github.com/ucsd-progsys/liquidhaskell/pull/2823)
+- With PLE, unfold local functions defined with `let` or `where`, like
+  `where p = churchPair x y`, where they are applied, as is done for the same
+  expression written inline. They are given to PLE as local rewrites
+  [#2707](https://github.com/ucsd-progsys/liquidhaskell/issues/2707)
+  [#2824](https://github.com/ucsd-progsys/liquidhaskell/pull/2824)
 - With `--typeclass`, allow specifications to use the methods of an instance
   with a context, like `instance C T => C Int`. Its dictionary function was
   given a sort without the dictionary arguments, which caused a sort error

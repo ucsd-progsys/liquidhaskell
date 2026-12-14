@@ -71,6 +71,7 @@ import Language.Haskell.Liquid.UX.Config
     ( HasConfig(getConfig),
       Config(typeclass, extensionality,
              nopolyinfer, dependantCase, rankNTypes, warnOnTermHoles),
+      allowPLE,
       patternFlag,
       higherOrderFlag, warnOnTermHoles )
 import qualified GHC.Data.Strict as Strict
@@ -443,8 +444,19 @@ consCB _ γ (NonRec x e)
   = do to  <- varTemplate γ (x, Nothing)
        when (warnOnTermHoles (getConfig γ)) checkLetHole
        to' <- consBind False γ (x, e, to) >>= addPostTemplate γ
-       extender γ (x, makeSingleton γ (simplify e) <$> to')
+       let tx = makeSingleton γ (simplify e) <$> to'
+       when (allowPLE (getConfig γ) && Ghc.isFunTy (Ghc.expandTypeSynonyms (varType x))) $
+         addLetRewrites tx
+       extender γ (x, tx)
   where
+    -- A local function defined by a let binding, like @p = churchPair x y@,
+    -- is given to PLE as a local rewrite, so @p a@ can be unfolded to
+    -- @churchPair x y a@ (#2707). 'extender' only adds a binding for
+    -- 'Asserted' and 'Assumed' templates.
+    addLetRewrites (Asserted t) = addRewritesForNextBinding (getLetRewrites (F.symbol x) t)
+    addLetRewrites (Assumed t)  = addRewritesForNextBinding (getLetRewrites (F.symbol x) t)
+    addLetRewrites _            = return ()
+
     -- See Note [Term holes]
     checkLetHole =
       do
