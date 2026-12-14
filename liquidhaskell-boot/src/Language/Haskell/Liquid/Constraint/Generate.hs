@@ -194,22 +194,22 @@ consAct γ cfg info = do
 type FExpr = F.ExprV F.Symbol
 type Ctors = S.HashSet F.Symbol
 
--- | Check the constructors of the stratified types. A constructor can be refined
--- with a signature, which is in 'gsTySigs', or in a @data@ declaration, which
--- gives its type in 'gsCtors'. The signature is used if there is one.
+-- | Check the constructors of the stratified types. A constructor is refined
+-- either with a signature, which is in 'gsTySigs', or in a @data@ declaration,
+-- which gives its type in 'gsCtors'. Refining it in both is rejected by
+-- 'Language.Haskell.Liquid.Bare.Check.checkStratCtor'.
 checkStratCtors :: CGEnv -> GhcSpecSig -> [(Var, LocSpecType)] -> CG ()
 checkStratCtors env sSpc dataCtors = do
   let ctors = S.fromList $ M.keys $ F.seBinds $ constEnv env
   let sigCtors = filter (isStrat . fst) $ gsTySigs sSpc
       sigNames = map (hack . varName . fst) sigCtors
-      -- A constructor can be refined both with a signature and in a data
-      -- declaration, and then it has both types. Without a data declaration,
-      -- the type in 'dataCtors' has no index, and only the signature is checked.
+      -- A constructor with a signature has no refined data declaration, and
+      -- its type in 'dataCtors' is just its Haskell type.
       declCtors =
         [ c
-        | c@(x, t) <- dataCtors
+        | c@(x, _) <- dataCtors
         , isStrat x
-        , hack (varName x) `notElem` sigNames || hasStratIndex (val t)
+        , hack (varName x) `notElem` sigNames
         ]
   forM_ (sigCtors ++ declCtors) $ uncurry $ checkCtor ctors
   where
@@ -217,7 +217,6 @@ checkStratCtors env sSpc dataCtors = do
     -- GHC name, probably is due to some worker wrapper shenannigans
     hack = occNameString . nameOccName
     isStrat nm = hack (varName nm) `elem` map hack (gsStratCtos sSpc)
-    hasStratIndex = isJust . getStratIndex . ur_reft . rt_reft . snd . uncurryPi
 
 uncurryPi :: SpecType -> ([SpecType], SpecType)
 uncurryPi (RFun _ _ dom cod _) = first (dom :) $ uncurryPi cod

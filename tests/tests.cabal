@@ -703,7 +703,7 @@ executable errors
                     , StratNotAdt
                     , StratRecOccNotSmall
                     , StratRecOccNotSmallData
-                    , StratRecOccNotSmallDataAndSig
+                    , StratCtorDataAndSig
 
     build-depends:    base
                     , liquid-prelude
