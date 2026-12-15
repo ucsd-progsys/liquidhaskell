@@ -2759,6 +2759,7 @@ executable typeclass-pos
                     , MethodPrefixP
                     , UninterpretedMeasure
                     , UninterpretedMeasureMethod
+                    , T2826
 
     build-depends:    base
                     , liquid-prelude
@@ -2780,6 +2781,7 @@ executable typeclass-neg
                     , UninterpretedMeasure
                     , UninterpretedMeasurePoly
                     , UninterpretedMeasureMethod
+                    , T2826
 
     build-depends:    base
                     , liquid-prelude

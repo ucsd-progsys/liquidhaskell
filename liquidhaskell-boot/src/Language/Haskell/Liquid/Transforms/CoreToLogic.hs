@@ -576,13 +576,16 @@ bops = M.fromList [ (symbol (show '(+)), Plus)
     numIntSymbol :: String -> Symbol
     numIntSymbol = symbol . (++) "GHC.Internal.Num.$fNumInt_$c"
 
-splitArgs :: Bool -> C.Expr t -> (C.Expr t, [C.Arg t])
+splitArgs :: Bool -> C.CoreExpr -> (C.CoreExpr, [C.CoreArg])
 splitArgs allowTC exprt = (exprt', reverse args)
  where
     (exprt', args) = go exprt
 
     go (C.App (C.Var i) e) | ignoreVar i       = go e
     go (C.App f (C.Var v)) | if allowTC then GM.isEmbeddedDictVar v else isErasable v   = go f
+    -- With --typeclass, the dictionaries of embedded classes can also be built
+    -- from other dictionaries, like @$fEqList $fEqInt@ for @Eq [Int]@ (#2826).
+    go (C.App f e) | allowTC, GM.isEmbeddedDictApp e = go f
     go (C.App f e) = (f', e:es) where (f', es) = go f
     go f           = (f, [])
 

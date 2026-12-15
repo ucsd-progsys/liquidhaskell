@@ -62,6 +62,10 @@
   expression written inline. They are given to PLE as local rewrites
   [#2707](https://github.com/ucsd-progsys/liquidhaskell/issues/2707)
   [#2824](https://github.com/ucsd-progsys/liquidhaskell/pull/2824)
+- With `--typeclass`, allow specifications to use data constructors, like
+  `v == []`, `v == [x]`, `v == (x, y)`, `v == Just x` or the constructors of the
+  module, which made LH panic or fail to find the constructors
+  [#2826](https://github.com/ucsd-progsys/liquidhaskell/issues/2826)
 
 ## 0.9.14.1.2 (2026-12-01)
 

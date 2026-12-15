@@ -533,9 +533,12 @@ elaborateSpecType' collect partialTp coreToLogic simplify t =
 
 
 
+        dataCons <- dataConRdrNames e
+        let
           hsExpr =
-            buildHsExpr (fixExprToHsExpr (S.fromList origBinders) e)
-                        querySpecType :: LHsExpr GhcPs
+            buildHsExpr
+              (fixExprToHsExpr (FixExprEnv (S.fromList origBinders) dataCons) e)
+              querySpecType :: LHsExpr GhcPs
           exprWithTySigs = noLocA $ ExprWithTySig
             noAnn
             hsExpr
@@ -662,15 +665,58 @@ renameBinderSort f = rename
   rename (   F.FApp t0 t1 ) = F.FApp (rename t0) (rename t1)
 
 
+-- | The names that 'fixExprToHsExpr' needs to know about.
+data FixExprEnv = FixExprEnv
+  { fixBinders  :: S.HashSet F.Symbol
+    -- ^ The binders of the specification, which are not data constructors
+  , fixDataCons :: M.HashMap F.Symbol RdrName
+    -- ^ The names of the data constructors used in the expression
+  }
+
+-- | The names of the data constructors in scope that an expression mentions.
+--
+-- Building the names from the symbols, like @GHC.Internal.Maybe.Just@, only
+-- works if the module that defines a constructor is imported with that name.
+-- Instead, we look the constructors up in the environment of the module and
+-- give GHC their exact names (#2826).
+dataConRdrNames :: F.Expr -> TcRn (M.HashMap F.Symbol RdrName)
+dataConRdrNames e = do
+  rdrEnv <- tcg_rdr_env <$> getGblEnv
+  pure $ M.fromList
+    [ (x, getRdrName n)
+    | x <- S.toList (F.syms e)
+    , let (_, s) = GM.splitModuleName x
+    , Just (c, _) <- [F.unconsSym s]
+    , isUpper c
+    , gre <- lookupGRE rdrEnv (LookupOccName (mkDataOcc (F.symbolString s)) SameNameSpace)
+    , let n = greName gre
+    , F.symbol n == x
+    ]
+
+-- | The name of a tuple constructor, like @GHC.Internal.Tuple.,@ for pairs.
+--
+-- Tuple constructors are built-in syntax, which is not in the environment of
+-- the module, so they are not found by 'dataConRdrNames'.
+tupleDataConRdrName :: F.Symbol -> Maybe RdrName
+tupleDataConRdrName x
+  | not (null commas), all (== ',') commas
+  = Just (getRdrName (tupleDataCon Boxed (length commas + 1)))
+  | otherwise
+  = Nothing
+  where
+    commas = F.symbolString (snd (GM.splitModuleName x))
+
 -- | Embed fixpoint expressions into parsed haskell expressions.
 --   It allows us to bypass the GHC parser and use arbitrary symbols
 --   for identifiers (compared to using the string API)
-fixExprToHsExpr :: S.HashSet F.Symbol -> F.Expr -> LHsExpr GhcPs
+fixExprToHsExpr :: FixExprEnv -> F.Expr -> LHsExpr GhcPs
 fixExprToHsExpr _ (F.ECon c) = constantToHsExpr c
 fixExprToHsExpr env (F.EVar x)
-  | x == F.symbol (show '[]) =  GM.notracePpr "Empty" $ nlHsVar (mkVarUnqual (mkFastString "[]"))
-  | x == F.symbol (show '(:)) = GM.notracePpr "Cons" $ nlHsVar (mkVarUnqual (mkFastString ":"))
-  | otherwise = GM.notracePpr "Var" $ nlHsVar (symbolToRdrName env x)
+  | x == F.symbol (show '[]) = nlHsVar (getRdrName nilDataCon)
+  | x == F.symbol (show '(:)) = nlHsVar (getRdrName consDataCon)
+  | Just n <- tupleDataConRdrName x = nlHsVar n
+  | Just n <- M.lookup x (fixDataCons env) = nlHsVar n
+  | otherwise = GM.notracePpr "Var" $ nlHsVar (symbolToRdrName (fixBinders env) x)
 fixExprToHsExpr env (F.EApp e0 e1) =
   mkHsApp (fixExprToHsExpr env e0) (fixExprToHsExpr env e1)
 fixExprToHsExpr env (F.ENeg e) =
