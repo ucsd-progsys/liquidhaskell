@@ -1049,19 +1049,6 @@ subsFree m s z@(α, τ, _) (RRTy e r o t)
 subsFree _ _ (α, τ, _) (RHole r)
   = RHole (subt (α, τ) r)
 
-subsFrees
-  :: (Eq tv, Hashable tv, IsReft r, Eq (ReftVar r), TyConable c, Binder b, Meet r,
-      SubsTy tv (RTypeBV b v c tv (NoReftBV b v)) c, SubsTy tv (RTypeBV b v c tv (NoReftBV b v)) r,
-      SubsTy tv (RTypeBV b v c tv (NoReftBV b v)) (RTypeBV b v c tv (NoReftBV b v)), FreeVar c tv,
-      SubsTy tv (RTypeBV b v c tv (NoReftBV b v)) tv,
-      SubsTy tv (RTypeBV b v c tv (NoReftBV b v)) (RTVar b v c tv))
-  => Bool
-  -> S.HashSet tv
-  -> [(tv, RTypeBV b v c tv (NoReftBV b v), RTypeBV b v c tv r)]
-  -> RTypeBV b v c tv r
-  -> RTypeBV b v c tv r
-subsFrees m s zs t = foldl' (flip (subsFree m s)) t zs
-
 -- GHC INVARIANT: RApp is Type Application to something other than TYCon
 subsFreeRAppTy
   :: (Eq tv, Hashable tv, IsReft r, Eq (ReftVar r), TyConable c, Binder b, Meet r,
@@ -1105,8 +1092,13 @@ mkRApp m s c ts rs r r'
   | isFun c, [_m, _rep1, _rep2, t1, t2] <- ts
   = RFun wildcard defRFInfo t1 t2 (refAppTyToFun r')
   | otherwise
-  = subsFrees m s zs (RApp c ts rs (r `meet` r'))
+  = foldl' substTyConVar (RApp c ts rs (r `meet` r')) zs
   where
+    -- @ts@ lives outside the scope of the tycon variables, so only the tycon
+    -- and its RProps are instantiated.
+    substTyConVar (RApp c0 ts0 rs0 r0) z@(α, τ, _)
+      = RApp (subt (α, τ) c0) ts0 (subsFreeRef m s z <$> rs0) (subt (α, τ) r0)
+    substTyConVar t _ = t
     zs = [(tv, toRSort t, t) | (tv, t) <- zip (freeVars c) ts]
 
 {-| [NOTE:Levity-Polymorphism]
