@@ -866,6 +866,18 @@ data RTypeBV b v c tv r
     --
     --   The scope of @v@ is the entire type application and @e@.
     --
+    -- Scope of type variables: the type variables of the type constructor
+    -- (e.g. @a@ in @data [] a@) are bound by the tycon. They appear in the
+    -- types of the 'RProp's of @rt_pargs@ for the arguments of the tycon that
+    -- are not yet supplied in @rt_args@. For a partially applied tycon such as
+    -- @[]@ in @T [] a@, written with its predicate argument as
+    -- @T []\<p\> a@ where @[]\<p\>@ is
+    --
+    -- > RApp [] [] [RProp [("x", a)] (RVar a)] trueReft
+    --
+    -- the 'RProp' body @RVar a@ is the type of the elements that @p@ ranges
+    -- over. That @a@ is bound by @[]@, not by the enclosing type.
+    --
     -- Invariant: the types in the predicates of @rt_pargs@ must match the types
     -- of the predicates that @rt_tycon@ expects when applied to @rt_args@.
     --
