@@ -187,7 +187,8 @@ checkBareSpec sp
 --
 -- This is only for the spec of the module being checked. The lifted specs of
 -- the dependencies have both, because 'makeLiftedSpec' adds the types of the
--- data constructors to the assumed signatures.
+-- data constructors to the assumed signatures. This prevents us from calling
+-- @checkCtorSpecs@ in 'checkBareSpec'.
 checkCtorSpecs :: Ms.BareSpec -> Either Diagnostics ()
 checkCtorSpecs sp
   | null errs = Right ()
