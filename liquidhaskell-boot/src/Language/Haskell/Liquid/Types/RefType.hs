@@ -988,6 +988,24 @@ subsTyVar
   -> RTypeBV b v c tv r
 subsTyVar meet'        = subsFree meet' S.empty
 
+-- | @subsFree meet bound (α, τ, t) ty@ substitutes the free occurrences of the
+-- type variable @α@ in @ty@.
+--
+-- * @meet@: when an occurrence @RVar α r@ is replaced, whether the
+--   replacement is strengthened with the refinement @r@ of the occurrence
+--   (otherwise @r@ is dropped).
+-- * @bound@: type variables that are bound in the surrounding context and
+--   must not be substituted. It grows when going under 'RAllT', and when
+--   visiting the 'RProp's of a partially applied tycon (see the 'RApp' case).
+-- * @(α, τ, t)@: the variable to replace, its replacement as an unrefined
+--   sort @τ@ (used where only sorts are expected: type variables, tycons,
+--   pvar types and binders), and its replacement as a refined type @t@
+--   (used for the occurrences of @α@ in the type).
+-- * @ty@: the type in which to substitute.
+--
+-- The result is @ty@ with @α@ replaced. 'RApp' nodes are not normalized
+-- here, but 'RAppTy' applications whose head becomes an 'RApp' are rebuilt
+-- with 'mkRApp'.
 subsFree
   :: (Eq tv, Hashable tv, IsReft r, Eq (ReftVar r), TyConable c, Binder b, Meet r,
       SubsTy tv (RTypeBV b v c tv (NoReftBV b v)) c, SubsTy tv (RTypeBV b v c tv (NoReftBV b v)) r,
