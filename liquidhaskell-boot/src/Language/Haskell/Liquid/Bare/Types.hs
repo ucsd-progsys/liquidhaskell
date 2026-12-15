@@ -184,8 +184,7 @@ instance Monoid MeasEnv where
 -- | The sort of a variable, computed from its GHC type.
 --
 -- With @--typeclass@ (the 'Bool'), class arguments are kept in the sort unless
--- the class is embedded in the logic, as is done for reflected functions in
--- 'ghcSpecEnv'. For instance, the dictionary function of
+-- the class is embedded in the logic. For instance, the dictionary function of
 -- @instance C T => C Int@ gets the sort @C T -> C Int@ instead of @C Int@.
 varSortedReft :: Bool -> F.TCEmb Ghc.TyCon -> Ghc.Var -> F.SortedReft
 varSortedReft allowTC emb = RT.rTypeSortedReft emb . classRFInfoType allowTC . varRSort
