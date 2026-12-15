@@ -1026,9 +1026,13 @@ subsFree m s z@(a, τ, _) (RAllT α t r)
 subsFree m s z@(α, τ, _) (RFun x i t t' r)
   = RFun x i (subsFree m s z t) (subsFree m s z t') (subt (α, τ) r)
 subsFree m s z@(α, τ, _) (RApp c ts rs r)
-  = RApp c' (subsFree m s z <$> ts) (subsFreeRef m s z <$> rs) (subt (α, τ) r)
+  = RApp c' (subsFree m s z <$> ts) (subsFreeRef m sRs z <$> rs) (subt (α, τ) r)
     where z' = (α, τ) -- UNIFY: why instantiating INSIDE parameters?
-          c' = if α `S.member` s then c else subt z' c
+          c' = if α `S.member` sRs then c else subt z' c
+          -- The RProps of a partially applied tycon (e.g. @[]@ in @T [] a@)
+          -- mention the tycon's own variables for the missing arguments.
+          -- These are bound by the tycon and must not be substituted.
+          sRs = foldr S.insert s (drop (length ts) (freeVars c))
 subsFree meet' s (α', τ, t') (RVar α r)
   | α == α' && not (α `S.member` s)
   = if meet' then t' `strengthen` subt (α, τ) r else t'
