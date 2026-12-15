@@ -66,6 +66,7 @@
   `v == []`, `v == [x]`, `v == (x, y)`, `v == Just x` or the constructors of the
   module, which made LH panic or fail to find the constructors
   [#2826](https://github.com/ucsd-progsys/liquidhaskell/issues/2826)
+  [#2827](https://github.com/ucsd-progsys/liquidhaskell/pull/2827)
 
 ## 0.9.14.1.2 (2026-12-01)
 
