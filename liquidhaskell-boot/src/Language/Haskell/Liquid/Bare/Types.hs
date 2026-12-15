@@ -39,6 +39,7 @@ import           Language.Haskell.Liquid.Types.DataDecl
 import           Language.Haskell.Liquid.Types.Names
 import qualified Language.Haskell.Liquid.Types.RefType as RT
 import           Language.Haskell.Liquid.Types.RType
+import           Language.Haskell.Liquid.Types.RTypeOp (classRFInfoType)
 import           Language.Haskell.Liquid.Types.Types
 import           Language.Haskell.Liquid.Types.Specs   hiding (BareSpec)
 import           Liquid.GHC.API       as Ghc hiding (Located, Env)
@@ -180,8 +181,13 @@ instance Monoid MeasEnv where
 -------------------------------------------------------------------------------
 -- | Converting @Var@ to @Sort@
 -------------------------------------------------------------------------------
-varSortedReft :: F.TCEmb Ghc.TyCon -> Ghc.Var -> F.SortedReft
-varSortedReft emb = RT.rTypeSortedReft emb . varRSort
+-- | The sort of a variable, computed from its GHC type.
+--
+-- With @--typeclass@ (the 'Bool'), class arguments are kept in the sort unless
+-- the class is embedded in the logic. For instance, the dictionary function of
+-- @instance C T => C Int@ gets the sort @C T -> C Int@ instead of @C Int@.
+varSortedReft :: Bool -> F.TCEmb Ghc.TyCon -> Ghc.Var -> F.SortedReft
+varSortedReft allowTC emb = RT.rTypeSortedReft emb . classRFInfoType allowTC . varRSort
 
 varRSort  :: Ghc.Var -> RSort
 varRSort  = RT.ofType . Ghc.varType

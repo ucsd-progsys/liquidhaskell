@@ -2759,6 +2759,7 @@ executable typeclass-pos
                     , MethodPrefixP
                     , UninterpretedMeasure
                     , UninterpretedMeasureMethod
+                    , T2799
                     , T2826
 
     build-depends:    base
@@ -2781,6 +2782,7 @@ executable typeclass-neg
                     , UninterpretedMeasure
                     , UninterpretedMeasurePoly
                     , UninterpretedMeasureMethod
+                    , T2799
                     , T2826
 
     build-depends:    base
