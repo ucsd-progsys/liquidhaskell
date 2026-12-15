@@ -671,16 +671,30 @@ quantifyFreeRTy :: (Monoid r, Eq tv) => RTypeV v c tv r -> RTypeV v c tv r
 quantifyFreeRTy ty = quantifyRTy (freeTyVars ty) ty
 
 
--------------------------------------------------------------------------
+-- | Populates the PVar/RProp slots of all 'RApp' nodes in the given type.
+--
+-- A refinement type application @RApp rc ts rs r@ has three parts beyond the
+-- type constructor:
+--
+-- * @ts@ – type arguments
+-- * @rs@ – abstract-refinement arguments (the `RProp` slots, one per PVar
+--   declared for the type constructor)
+-- * @r@ – the base refinement
+--
+-- When a type first enters LiquidHaskell from source or from GHC's
+-- representation, the @rs@ list is usually empty or carries 'RHole's as
+-- placeholders. This function fills in the @rs@ list with the appropriate
+-- 'RProp's, using the 'TCEmb TyCon' to determine which PVars are declared for
+-- the type constructor.
+--
 addTyConInfo :: (PPrint r, IsReft r, SubsTy RTyVar RSort r, Variable r ~ Symbol, ReftBind r ~ Symbol, ReftVar r ~ Symbol, IsReft r, Meet r)
              => TCEmb TyCon
              -> TyConMap
              -> RRType r
              -> RRType r
--------------------------------------------------------------------------
 addTyConInfo tce tyi = mapBot (expandRApp tce tyi)
 
--------------------------------------------------------------------------
+-- | Populates the PVar/RProp slots of an 'RApp' node.
 expandRApp :: (PPrint r, IsReft r, SubsTy RTyVar RSort r, Variable r ~ Symbol, ReftBind r ~ Symbol, ReftVar r ~ Symbol, IsReft r, Meet r)
            => TCEmb TyCon -> TyConMap -> RRType r -> RRType r
 -------------------------------------------------------------------------
@@ -766,6 +780,9 @@ pvArgs pv = [(s, t) | (t, s, _) <- pargs pv]
 
  -}
 
+-- | Retrieves the 'RTyCon' from the 'TyConMap' (which was built from
+-- @{-@@ data … @@-}@ or wired-in annotations) and substitutes the actual type
+-- arguments into the PVar types, yielding specialised pvars.
 appRTyCon :: (ToTypeable r) => TCEmb TyCon -> TyConMap -> RTyCon -> [RRType r] -> (RTyCon, [RPVar])
 appRTyCon tce tyi rc ts = F.notracepp _msg (resTc, ps'')
   where
@@ -971,6 +988,24 @@ subsTyVar
   -> RTypeBV b v c tv r
 subsTyVar meet'        = subsFree meet' S.empty
 
+-- | @subsFree meet bound (α, τ, t) ty@ substitutes the free occurrences of the
+-- type variable @α@ in @ty@.
+--
+-- * @meet@: when an occurrence @RVar α r@ is replaced, whether the
+--   replacement is strengthened with the refinement @r@ of the occurrence
+--   (otherwise @r@ is dropped).
+-- * @bound@: type variables that are bound in the surrounding context and
+--   must not be substituted. It grows when going under 'RAllT', and when
+--   visiting the 'RProp's of a partially applied tycon (see the 'RApp' case).
+-- * @(α, τ, t)@: the variable to replace, its replacement as an unrefined
+--   sort @τ@ (used where only sorts are expected: type variables, tycons,
+--   pvar types and binders), and its replacement as a refined type @t@
+--   (used for the occurrences of @α@ in the type).
+-- * @ty@: the type in which to substitute.
+--
+-- The result is @ty@ with @α@ replaced. 'RApp' nodes are not normalized
+-- here, but 'RAppTy' applications whose head becomes an 'RApp' are rebuilt
+-- with 'mkRApp'.
 subsFree
   :: (Eq tv, Hashable tv, IsReft r, Eq (ReftVar r), TyConable c, Binder b, Meet r,
       SubsTy tv (RTypeBV b v c tv (NoReftBV b v)) c, SubsTy tv (RTypeBV b v c tv (NoReftBV b v)) r,
@@ -991,9 +1026,13 @@ subsFree m s z@(a, τ, _) (RAllT α t r)
 subsFree m s z@(α, τ, _) (RFun x i t t' r)
   = RFun x i (subsFree m s z t) (subsFree m s z t') (subt (α, τ) r)
 subsFree m s z@(α, τ, _) (RApp c ts rs r)
-  = RApp c' (subsFree m s z <$> ts) (subsFreeRef m s z <$> rs) (subt (α, τ) r)
+  = RApp c' (subsFree m s z <$> ts) (subsFreeRef m sRs z <$> rs) (subt (α, τ) r)
     where z' = (α, τ) -- UNIFY: why instantiating INSIDE parameters?
-          c' = if α `S.member` s then c else subt z' c
+          c' = if α `S.member` sRs then c else subt z' c
+          -- The RProps of a partially applied tycon (e.g. @[]@ in @T [] a@)
+          -- mention the tycon's own variables for the missing arguments.
+          -- These are bound by the tycon and must not be substituted.
+          sRs = foldr S.insert s (drop (length ts) (freeVars c))
 subsFree meet' s (α', τ, t') (RVar α r)
   | α == α' && not (α `S.member` s)
   = if meet' then t' `strengthen` subt (α, τ) r else t'
@@ -1009,19 +1048,6 @@ subsFree m s z@(α, τ, _) (RRTy e r o t)
   = RRTy (fmap (subsFree m s z) <$> e) (subt (α, τ) r) o (subsFree m s z t)
 subsFree _ _ (α, τ, _) (RHole r)
   = RHole (subt (α, τ) r)
-
-subsFrees
-  :: (Eq tv, Hashable tv, IsReft r, Eq (ReftVar r), TyConable c, Binder b, Meet r,
-      SubsTy tv (RTypeBV b v c tv (NoReftBV b v)) c, SubsTy tv (RTypeBV b v c tv (NoReftBV b v)) r,
-      SubsTy tv (RTypeBV b v c tv (NoReftBV b v)) (RTypeBV b v c tv (NoReftBV b v)), FreeVar c tv,
-      SubsTy tv (RTypeBV b v c tv (NoReftBV b v)) tv,
-      SubsTy tv (RTypeBV b v c tv (NoReftBV b v)) (RTVar b v c tv))
-  => Bool
-  -> S.HashSet tv
-  -> [(tv, RTypeBV b v c tv (NoReftBV b v), RTypeBV b v c tv r)]
-  -> RTypeBV b v c tv r
-  -> RTypeBV b v c tv r
-subsFrees m s zs t = foldl' (flip (subsFree m s)) t zs
 
 -- GHC INVARIANT: RApp is Type Application to something other than TYCon
 subsFreeRAppTy
@@ -1066,8 +1092,13 @@ mkRApp m s c ts rs r r'
   | isFun c, [_m, _rep1, _rep2, t1, t2] <- ts
   = RFun wildcard defRFInfo t1 t2 (refAppTyToFun r')
   | otherwise
-  = subsFrees m s zs (RApp c ts rs (r `meet` r'))
+  = foldl' substTyConVar (RApp c ts rs (r `meet` r')) zs
   where
+    -- @ts@ lives outside the scope of the tycon variables, so only the tycon
+    -- and its RProps are instantiated.
+    substTyConVar (RApp c0 ts0 rs0 r0) z@(α, τ, _)
+      = RApp (subt (α, τ) c0) ts0 (subsFreeRef m s z <$> rs0) (subt (α, τ) r0)
+    substTyConVar t _ = t
     zs = [(tv, toRSort t, t) | (tv, t) <- zip (freeVars c) ts]
 
 {-| [NOTE:Levity-Polymorphism]
