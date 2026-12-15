@@ -1533,7 +1533,7 @@ makeSingleton :: CGEnv -> CoreExpr -> SpecType -> SpecType
 makeSingleton γ cexpr t
   | Just e <- boxedLiteralExpr γ (simplify cexpr)
   = strengthenMeet t (uTop $ F.exprReft e)
-  | higherOrderFlag γ, App f x <- simplify cexpr
+  | higherOrderFlag γ || isDFunApp, App f x <- simplify cexpr
   = case (funExpr γ f, argForAllExpr x) of
       (Just f', Just x')
                  | not (if typeclass (getConfig γ) then GM.isEmbeddedDictExpr x else GM.isPredExpr x) -- (isClassPred $ exprType x)
@@ -1548,6 +1548,16 @@ makeSingleton γ cexpr t
   | otherwise
   = t
   where
+    -- With @--typeclass@, a dictionary built from an instance with a context,
+    -- like @$dC = $fCInt $dCT@ for @instance C T => C Int@, is related to the
+    -- application of the dictionary function, which is how specifications
+    -- refer to it (#2799).
+    isDFunApp
+      | typeclass (getConfig γ)
+      , (Var v, _) <- collectArgs cexpr
+      = isDFunId v
+      | otherwise
+      = False
     argForAllExpr (Var x)
       | rankNTypes (getConfig γ)
       , Just e <- M.lookup x (forallcb γ)
