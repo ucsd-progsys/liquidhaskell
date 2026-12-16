@@ -613,6 +613,7 @@ executable errors
                     , BadSyn4
                     , CtorDataAndAssume
                     , CtorDataAndSig
+                    , ExportedPredicateHole
                     , CyclicExprAlias0
                     , CyclicExprAlias1
                     , CyclicExprAlias2

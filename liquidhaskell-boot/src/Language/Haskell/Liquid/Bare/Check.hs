@@ -279,6 +279,7 @@ checkTargetSpec specs src env cbs tsp
                      <> runReader (checkSizeFun emb env                                      (gsTconsP (gsName tsp))) ef
                      <> checkPlugged (catMaybes [ fmap (F.dropSym 2 $ GM.simplesymbol x,) (getMethodType t) | (x, t) <- gsMethods (gsSig tsp) ])
                      <> checkRewrites tsp
+                     <> checkExportedHoles src (gsTySigs $ gsSig tsp)
                      <> if allowUnsafeConstructors $ getConfig tsp
                           then mempty
                           else checkConstructorRefinement (gsTySigs $ gsSig tsp)
@@ -358,6 +359,26 @@ hasSafeReturnRefinement = validRef . getRetTyRef
     -- Prop foo from ProofCombinators
     validRef n = isJust $ getPropIndex n
 
+
+-- | Check that no exported signature has a refinement hole.
+--
+-- > {-@ g :: x:Int -> {v:Int | _} @-} -- Rejected if g is exported
+--
+-- A hole is inferred from the uses of @g@ in this module only. If there are
+-- none, it is solved as @False@, and the modules that import @g@ could prove
+-- anything with it.
+--
+-- Type holes, as in @g :: x:_ -> _@, have no refinement to infer when @g@ is
+-- exported, so only refinement holes are left in the signatures at this point.
+checkExportedHoles :: TargetSrc -> [(Var, LocSpecType)] -> Diagnostics
+checkExportedHoles src sigs = mkDiagnostics mempty
+  [ ErrExportedHole (GM.sourcePosSrcSpan $ loc t) (pprint x)
+  | (x, t) <- sigs
+  , isExportedVar src x
+  , hasHoleReft (val t)
+  ]
+  where
+    hasHoleReft = or . foldReft False (\_ r bs -> hasHole r : bs) []
 
 checkPlugged :: PPrint v => [(v, LocSpecType)] -> Diagnostics
 checkPlugged xs = mkDiagnostics mempty (map mkError (filter (hasHoleTy . val . snd) xs))

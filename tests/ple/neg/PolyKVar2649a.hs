@@ -3,7 +3,7 @@
 -- | Simple variant of issue #2649: calling a helper with open kvar refinements
 -- from a function that requires a concrete postcondition involving Data.Set.
 -- Previously crashed with a sort mismatch in elaboration.
-module PolyKVar2649a where
+module PolyKVar2649a (uniques, noDups) where
 
 import qualified Data.Set as S
 
