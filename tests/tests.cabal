@@ -2699,6 +2699,8 @@ executable terminate-pos
                     , List04_local
                     , List05_local
                     , LocalTermExpr
+                    , LocalGroupSig
+                    , LocalGroupSig3
                     , StructSecondArg
                     , Sum
                     , T1245
@@ -2728,6 +2730,7 @@ executable terminate-neg
                       AutoTerm
                     , Div
                     , Even
+                    , LocalGroupSig
                     , Qsloop
                     , Rename
                     , Sum

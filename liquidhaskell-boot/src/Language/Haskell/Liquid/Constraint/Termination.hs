@@ -191,7 +191,13 @@ consCBSizedTys consBind γ xes
        -- different types has no metric to build. Drop it: building one anyway
        -- produces a refinement the solver cannot sort check, and the error from
        -- checkEqTypes never gets seen.
-       let is    = if sameTys then is0 else Nothing <$ is0
+       --
+       -- Likewise when some binder has no parameter at its index, which
+       -- happens if its right hand side has fewer lambdas than its type has
+       -- parameters. Then recType would index past the end of them. checkIndex
+       -- has reported it.
+       let hasIxs = and $ zipWith (\v -> maybe True (< length v)) vs is0
+       let is = if sameTys && hasIxs then is0 else Nothing <$ is0
        let xeets = zipWith (\v i -> [((v,i), x) | x <- zip3 vars is $ map unTemplate ts]) vs is
        let rts   = (recType autoenv <$>) <$> xeets
        γ'       <- foldM extender γ (zip vars ts)

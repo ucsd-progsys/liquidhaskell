@@ -323,7 +323,7 @@ secondHalf xs = drop (n `div` 2) xs
 
 
 inlineLoopBreakerTx :: RewriteRule
-inlineLoopBreakerTx (Let b e) = Just $ Let (inlineLoopBreaker b) e
+inlineLoopBreakerTx (Let b e) = Just $ Let (inlineLoopBreakerWith (Ghc.exprFreeVars e) b) e
 inlineLoopBreakerTx _ = Nothing
 
 -- | Changes top level bindings of the form
@@ -337,8 +337,26 @@ inlineLoopBreakerTx _ = Nothing
 -- > v = \x1...xj y0...ym ->
 -- >   e0 [ v0 := v x1...xj y0...ym ]
 --
+-- The same is done to the members of a recursive group, see
+-- Note [Wrappers in recursive groups].
 inlineLoopBreaker :: Bind Id -> Bind Id
-inlineLoopBreaker (NonRec x e)
+inlineLoopBreaker = inlineLoopBreakerWith emptyVarSet
+
+-- | Like 'inlineLoopBreaker', given the variables that are free in the scope
+-- of the binding, other than in the binding itself.
+inlineLoopBreakerWith :: VarSet -> Bind Id -> Bind Id
+inlineLoopBreakerWith _ (NonRec x e)
+  | Just e' <- inlineLoopBreakerRhs x e
+  = Rec [(x, e')]
+inlineLoopBreakerWith scopeFvs (Rec xes)
+  = Rec $ inlineRecAliases scopeFvs [ (x, fromMaybe e (inlineLoopBreakerRhs x e)) | (x, e) <- xes ]
+inlineLoopBreakerWith _ b
+  = b
+
+-- | @inlineLoopBreakerRhs v e@ is the new right hand side of @v@ if @e@ has
+-- the form that 'inlineLoopBreaker' rewrites. The result mentions @v@.
+inlineLoopBreakerRhs :: Id -> CoreExpr -> Maybe CoreExpr
+inlineLoopBreakerRhs x e
     | Just (lbx, lbe, lbargs) <- hasLoopBreaker be =
        let asPrefix = take (length as - length lbargs) as
            inScope =
@@ -346,7 +364,8 @@ inlineLoopBreaker (NonRec x e)
                Ghc.exprFreeVars (ecall asPrefix) `unionVarSet` Ghc.exprFreeVars lbe
            subst = Ghc.extendIdSubst (Ghc.mkEmptySubst inScope) lbx (ecall asPrefix)
            lbe' = Ghc.substExpr subst lbe
-        in Rec [(x, mkLams (αs ++ asPrefix) (mkLets nrbinds lbe'))]
+        in Just $ mkLams (αs ++ asPrefix) (mkLets nrbinds lbe')
+    | otherwise = Nothing
   where
     (αs, as, e') = collectTyAndValBinders e
     (nrbinds, be) = collectNonRecLets e'
@@ -369,8 +388,74 @@ inlineLoopBreaker (NonRec x e)
     getVar (Var v) = Just v
     getVar _ = Nothing
 
-inlineLoopBreaker bs
-  = bs
+-- | Changes recursive groups of the form
+--
+-- > rec { v0 = e0; v = v0; ... }
+--
+-- to
+--
+-- > rec { v = e0 [ v0 := v ]; ... [ v0 := v ] }
+--
+-- provided that @v0@ has an internal name and does not occur in the given set
+-- of variables, which are those free in the scope of the group.
+-- See Note [Wrappers in recursive groups].
+inlineRecAliases :: VarSet -> [(Id, CoreExpr)] -> [(Id, CoreExpr)]
+inlineRecAliases scopeFvs xes0 = go xes0
+  where
+    go xes = case [ (x, y) | (x, e) <- xes, Just y <- [isVar e], isAlias xes x y ] of
+      [] -> xes
+      (x, y) : _ -> go (inlineAlias x y xes)
+
+    isAlias xes x y =
+         x /= y
+      && isJust (lookup y xes)
+      && isInternalName (varName y)
+      && not (y `elemVarSet` scopeFvs)
+
+    inlineAlias x y xes =
+      let inScope = Ghc.mkInScopeSet $
+            foldr (\(z, e) fvs -> Ghc.exprFreeVars (Var z) `unionVarSet` Ghc.exprFreeVars e `unionVarSet` fvs) emptyVarSet xes
+          subst = Ghc.extendIdSubst (Ghc.mkEmptySubst inScope) y (Var x)
+       in [ (if z == y then x else z, Ghc.substExpr subst e) | (z, e) <- xes, z /= x ]
+
+{- Note [Wrappers in recursive groups]
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+GHC typechecks a binding without a type signature separately from the bindings
+with a signature that it is mutually recursive with. In
+
+> count = go 0
+>   where
+>     go off xs = ... go (off + 1) xs' ... more off xs' ...
+>
+>     more :: Int -> [Int] -> Bool
+>     more off xs = go (off + 1) xs
+
+the desugarer then gives the binding without a signature a wrapper of its own
+
+> count =
+>   letrec
+>     more = \off xs -> go (off + 1) xs
+>     go = letrec go0 = \off xs -> ... go0 (off + 1) xs' ... more off xs' ...
+>           in go0
+>    in go 0
+
+and when several bindings have no signature, it makes aliases instead
+
+> letrec
+>   go0 = \off xs -> ...
+>   go = go0
+>   ...
+
+Either way, there is a member of the group that is not a lambda, while its type
+is that of a function. The termination checker pairs the parameters in the type
+of a binder with the lambdas of its right hand side, and local specifications
+are attached to just one of @go@ and @go0@. So we remove the wrappers and the
+aliases, leaving one binder for each source binding.
+
+See tests/terminate/pos/LocalGroupSig.hs and
+tests/terminate/pos/LocalGroupSig3.hs.
+-}
 
 collectNonRecLets :: Expr t -> ([Bind t], Expr t)
 collectNonRecLets = go []
