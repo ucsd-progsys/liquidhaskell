@@ -77,6 +77,7 @@
   methods can be used in specifications. The default methods of these classes
   are reflected too
   [#2744](https://github.com/ucsd-progsys/liquidhaskell/issues/2744)
+  [#2831](https://github.com/ucsd-progsys/liquidhaskell/pull/2831)
 
 ## 0.9.14.1.2 (2026-12-01)
 
