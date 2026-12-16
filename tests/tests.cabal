@@ -2762,6 +2762,8 @@ executable typeclass-pos
                     , UninterpretedMeasureMethod
                     , T2799
                     , T2826
+                    , T2744
+                    , T2744Lib
 
     build-depends:    base
                     , liquid-prelude
@@ -2785,6 +2787,7 @@ executable typeclass-neg
                     , UninterpretedMeasureMethod
                     , T2799
                     , T2826
+                    , T2744
 
     build-depends:    base
                     , liquid-prelude
