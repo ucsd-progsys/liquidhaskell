@@ -32,7 +32,7 @@ import Text.PrettyPrint.HughesPJ ( text )
 import           Control.Monad ( foldM, forM, forM_, when, void, unless)
 import           Control.Monad.State
 import           Data.Bifunctor                                (first)
-import           Data.Maybe                                    (fromMaybe, isJust, mapMaybe)
+import           Data.Maybe                                    (fromMaybe, isJust, listToMaybe, mapMaybe)
 import           Data.Either.Extra                             (eitherToMaybe)
 import qualified Data.HashMap.Strict                           as M
 import qualified Data.HashSet                                  as S
@@ -71,6 +71,7 @@ import Language.Haskell.Liquid.UX.Config
     ( HasConfig(getConfig),
       Config(typeclass, extensionality,
              nopolyinfer, dependantCase, rankNTypes, warnOnTermHoles),
+      allowPLE,
       patternFlag,
       higherOrderFlag, warnOnTermHoles )
 import qualified GHC.Data.Strict as Strict
@@ -153,7 +154,7 @@ import qualified GHC.Data.Strict as Strict
 -- sure that LH inserts the appropriate predicates from measures and from the
 -- refinement types of the newtype's representation where there is a binding to
 -- a value of a newtype. This is done with invariants
--- ('Language.Haskell.Liquid.Bare.makeNewtypeInvariants').
+-- ('Language.Haskell.Liquid.Bare.makeNewTypeInvariants').
 
 --------------------------------------------------------------------------------
 -- | Constraint Generation: Toplevel -------------------------------------------
@@ -179,7 +180,7 @@ consAct γ cfg info = do
   hws <- gets hsWfs
   fcs <- concat <$> mapM (splitC (typeclass (getConfig info))) hcs
   fws <- concat <$> mapM splitW hws
-  checkStratCtors γ sSpc
+  checkStratCtors γ sSpc (gsCtors . gsData . giSpec $ info)
   when (warnOnTermHoles cfg) emitConsolidatedHoleWarnings
   modify $ \st -> st { fEnv     = fEnv    st `mappend` feEnv (fenv γ)
                      , cgLits   = litEnv   γ
@@ -194,11 +195,24 @@ consAct γ cfg info = do
 type FExpr = F.ExprV F.Symbol
 type Ctors = S.HashSet F.Symbol
 
-checkStratCtors :: CGEnv -> GhcSpecSig -> CG ()
-checkStratCtors env sSpc = do
+-- | Check the constructors of the stratified types. A constructor is refined
+-- either with a signature, which is in 'gsTySigs', or in a @data@ declaration,
+-- which gives its type in 'gsCtors'. Refining it in both is rejected by
+-- 'Language.Haskell.Liquid.Bare.Check.checkStratCtor'.
+checkStratCtors :: CGEnv -> GhcSpecSig -> [(Var, LocSpecType)] -> CG ()
+checkStratCtors env sSpc dataCtors = do
   let ctors = S.fromList $ M.keys $ F.seBinds $ constEnv env
-  let ctorRefinements = filter (isStrat . fst) $ gsTySigs sSpc
-  forM_ ctorRefinements $ uncurry $ checkCtor ctors
+  let sigCtors = filter (isStrat . fst) $ gsTySigs sSpc
+      sigNames = map (hack . varName . fst) sigCtors
+      -- A constructor with a signature has no refined data declaration, and
+      -- its type in 'dataCtors' is just its Haskell type.
+      declCtors =
+        [ c
+        | c@(x, _) <- dataCtors
+        , isStrat x
+        , hack (varName x) `notElem` sigNames
+        ]
+  forM_ (sigCtors ++ declCtors) $ uncurry $ checkCtor ctors
   where
     -- (Alecs): For some reason it can't see that they are the same
     -- GHC name, probably is due to some worker wrapper shenannigans
@@ -219,7 +233,7 @@ checkCtor ctors name typ = do
   -- The constuctor that we want not to appear negatively
   let tyName = getTyConName ret
   -- Its index information
-  retIdx <- case getPropIndex $ ur_reft $ rt_reft ret of
+  retIdx <- case getStratIndex $ ur_reft $ rt_reft ret of
     Just idx -> pure idx
     Nothing  -> uError $ ErrStratNotPropRet loc (pprint tyName) (pprint name) (F.pprint ret)
   -- For every argument of the constructor we check that all the
@@ -238,7 +252,7 @@ checkNg ctors loc ctorName tyName retIdx = go
       go rt_out
     go r@RApp { rt_tycon = RTyCon { rtc_tc }, rt_args, rt_reft } = do
       if Ghc.tyConName rtc_tc == tyName then do
-          case getPropIndex $ ur_reft rt_reft of
+          case getStratIndex $ ur_reft rt_reft of
             (Just arg) -> do
               -- We compare index information The occurrence is safe
               -- iff the index of the return type is strictly bigger
@@ -252,6 +266,15 @@ checkNg ctors loc ctorName tyName retIdx = go
         forM_ rt_args go
     go _ = lift $ impossible (Just loc) "checkNg unexpected type"
 
+
+-- | The index of a stratified type, from a refinement @prop v == idx@. The type
+-- of a constructor refined in a @data@ declaration is strengthened with other
+-- facts about the constructor, so the refinement can also be a conjunction
+-- that contains it.
+getStratIndex :: F.Reft -> Maybe FExpr
+getStratIndex r@(F.Reft (v, e)) = case e of
+  F.PAnd es -> listToMaybe [ idx | e' <- es, Just idx <- [getPropIndex (F.Reft (v, e'))] ]
+  _         -> getPropIndex r
 
 isStructurallySmaller :: Ctors -> FExpr -> FExpr -> Bool
 isStructurallySmaller ctors l r
@@ -421,8 +444,19 @@ consCB _ γ (NonRec x e)
   = do to  <- varTemplate γ (x, Nothing)
        when (warnOnTermHoles (getConfig γ)) checkLetHole
        to' <- consBind False γ (x, e, to) >>= addPostTemplate γ
-       extender γ (x, makeSingleton γ (simplify e) <$> to')
+       let tx = makeSingleton γ (simplify e) <$> to'
+       when (allowPLE (getConfig γ) && Ghc.isFunTy (Ghc.expandTypeSynonyms (varType x))) $
+         addLetRewrites tx
+       extender γ (x, tx)
   where
+    -- A local function defined by a let binding, like @p = churchPair x y@,
+    -- is given to PLE as a local rewrite, so @p a@ can be unfolded to
+    -- @churchPair x y a@ (#2707). 'extender' only adds a binding for
+    -- 'Asserted' and 'Assumed' templates.
+    addLetRewrites (Asserted t) = addRewritesForNextBinding (getLetRewrites (F.symbol x) t)
+    addLetRewrites (Assumed t)  = addRewritesForNextBinding (getLetRewrites (F.symbol x) t)
+    addLetRewrites _            = return ()
+
     -- See Note [Term holes]
     checkLetHole =
       do
@@ -1031,27 +1065,45 @@ unRRTy t              = t
 castTy  :: CGEnv -> Type -> CoreExpr -> Coercion -> CG SpecType
 castTy' :: CGEnv -> Type -> CoreExpr -> CG SpecType
 --------------------------------------------------------------------------------
-castTy γ t e (AxiomCo ca _)
+castTy γ t e co
+  | Just tc <- GM.newTypeUnwrap co
   = do
-    msp <- case isNewtypeAxiomRule_maybe ca of
-      Just (tc, _) -> lookupNewType tc
-      _ -> return Nothing
-    sp <- castTy' γ t e
-    return (fromMaybe sp msp)
+      -- A newtype unwrap is, logically, the selection of the field. We type it
+      -- as the field of the constructor at the type arguments of @e@, so the
+      -- refinements on those arguments are kept as in the @data@ case (#2808).
+      targs <- newTypeArgs γ tc e
+      msp <- lookupNewType tc
+      case msp of
+        Just sp -> return (instantiateNewType sp (fst targs))
+        Nothing -> do
+          mft <- newTypeFieldType γ tc targs
+          case mft of
+            Just ft -> castTyFrom γ ft t e
+            Nothing -> castTy' γ t e
 
-castTy γ t e (SymCo (AxiomCo ca _))
-  | Just (tc, _) <- isNewtypeAxiomRule_maybe ca
+castTy γ t e co
+  | Just tc <- GM.newTypeWrap co
   = do
       -- When the user gave an explicit @{-@ newtype … @-}@ spec, we must also
       -- check the representation @e@ against the declared field invariant.
       mtc <- lookupNewType tc
-      forM_ mtc $ cconsE γ e
+      let targs = maybe [] (map ofType . snd) (Ghc.splitTyConApp_maybe t)
+      forM_ mtc $ cconsE γ e . (`instantiateNewType` targs)
       -- A newtype wrap is, logically, the constructor applied to @e@. Whenever
       -- possible we type it as that constructor application ('castTyNewtypeWrap')
       -- the same as in the @data@ case.
       case Ghc.tyConSingleDataCon_maybe tc of
         Just dc -> castTyNewtypeWrap γ t e dc
         Nothing -> castTy' γ t e
+
+-- A polymorphic value can be wrapped all at once, as in
+-- @empty = [] |> (forall a. Sym (N:NT <a>))@ for @empty :: forall a. NT a@.
+-- We check it as the equivalent @/\a. ([] \@a) |> Sym (N:NT <a>)@, so the
+-- wrap is checked like any other (#2813).
+castTy γ _ e co
+  | Just (α, _, _, _, co') <- Ghc.splitForAllCo_ty_maybe co
+  , Just _ <- GM.newTypeWrap co'
+  = consE γ (Lam α (Cast (App e (Type (Ghc.mkTyVarTy α))) co'))
 
 castTy γ t e _
   = castTy' γ t e
@@ -1071,9 +1123,15 @@ castTyNewtypeWrap γ τ e dc
   = castTy' γ τ e
 
 
-castTy' γ τ (Var x)
+castTy' γ τ e
   = do t0 <- trueTy (typeclass (getConfig γ)) τ
-       tx <- varRefType γ x
+       castTyFrom γ t0 τ e
+
+-- | Like 'castTy'', but starts from the given type for the result of the cast
+-- instead of an unrefined one.
+castTyFrom :: CGEnv -> SpecType -> Type -> CoreExpr -> CG SpecType
+castTyFrom γ t0 τ (Var x)
+  = do tx <- varRefType γ x
        let t = mergeCastTys t0 tx
        let ce = if typeclass (getConfig γ) then F.expr x
                   else eCoerc (typeSort (emb γ) $ Ghc.expandTypeSynonyms $ varType x)
@@ -1084,11 +1142,49 @@ castTy' γ τ (Var x)
          | s == t    = e
          | otherwise = F.ECoerc s t e
 
-castTy' γ t (Tick _ e)
-  = castTy' γ t e
+castTyFrom γ t0 τ (Tick _ e)
+  = castTyFrom γ t0 τ e
 
-castTy' _ _ e
+castTyFrom _ _ _ e
   = panic Nothing $ "castTy cannot handle expr " ++ GM.showPpr e
+
+-- | The type arguments of the newtype @tc@ in the type of @e@, which is a
+-- value of the newtype. If @e@ is a variable whose refined type is an
+-- application of @tc@, the arguments keep their refinements.
+newTypeArgs :: CGEnv -> Ghc.TyCon -> CoreExpr -> CG ([SpecType], [SpecProp])
+newTypeArgs γ tc e = do
+  mt <- traverse (varRefType γ) (castVar e)
+  return $ case mt of
+    Just (RApp c ts rs _) | rtc_tc c == tc -> (ts, rs)
+    _ -> (ofType <$> maybe [] snd (Ghc.splitTyConApp_maybe (exprType e)), [])
+  where
+    castVar (Var x)    = Just x
+    castVar (Tick _ x) = castVar x
+    castVar _          = Nothing
+
+-- | The type of the field of the newtype @tc@ at the given type arguments,
+-- taken from the type of its data constructor, as 'unfoldR' does for a @case@
+-- on a @data@ type.
+newTypeFieldType :: CGEnv -> Ghc.TyCon -> ([SpecType], [SpecProp]) -> CG (Maybe SpecType)
+newTypeFieldType γ tc (ts, rs)
+  | Just dc <- Ghc.tyConSingleDataCon_maybe tc
+  = do
+      tdc <- γ ??= Ghc.dataConWorkId dc >>= refreshVV
+      return $ case safeBkArrow (defaultPvs (instantiateDataCon tdc ts rs)) of
+        ((_, _, [ft], _), _) -> Just ft
+        _                    -> Nothing
+  | otherwise
+  = return Nothing
+
+-- | The type in a @{-@ newtype @-}@ spec is quantified over the type
+-- parameters of the newtype ('Language.Haskell.Liquid.Bare.makeNewType').
+-- This instantiates it at the given type arguments.
+instantiateNewType :: SpecType -> [SpecType] -> SpecType
+instantiateNewType t ts
+  | length ts <= length αs = instantiateTys t ts
+  | otherwise              = t
+  where
+    (αs, _, _) = bkUniv t
 
 
 {-
@@ -1289,7 +1385,7 @@ altReft _ _ _            = panic Nothing "Constraint : altReft"
 unfoldR :: SpecType -> SpecType -> [Var] -> (SpecType, [SpecType], SpecType)
 unfoldR td (RApp _ ts rs _) ys = (t3, tvys ++ yts, ignoreOblig rt)
   where
-        tbody                = instantiatePvs (instantiateTys td ts) (reverse rs)
+        tbody                = instantiateDataCon td ts rs
         ((ys0,_,yts',_), rt) = safeBkArrow (F.notracepp msg $ defaultPvs $ instantiateTys tbody tvs')
         msg                  = "INST-TY: " ++ F.showpp (td, ts, tbody, ys, tvs')
         yts''                = zipWith F.subst sus (yts'++[rt])
@@ -1301,6 +1397,12 @@ unfoldR td (RApp _ ts rs _) ys = (t3, tvys ++ yts, ignoreOblig rt)
         tvys                 = ofType . varType <$> αs
 
 unfoldR _  _                _  = panic Nothing "Constraint.hs : unfoldR"
+
+-- | The type of a data constructor at the type and predicate arguments of a
+-- value of its type, as used for a @case@ alternative ('unfoldR') or a
+-- @newtype@ unwrap ('newTypeFieldType').
+instantiateDataCon :: SpecType -> [SpecType] -> [SpecProp] -> SpecType
+instantiateDataCon td ts rs = instantiatePvs (instantiateTys td ts) (reverse rs)
 
 instantiateTys :: SpecType -> [SpecType] -> SpecType
 instantiateTys = L.foldl' go
@@ -1431,7 +1533,7 @@ makeSingleton :: CGEnv -> CoreExpr -> SpecType -> SpecType
 makeSingleton γ cexpr t
   | Just e <- boxedLiteralExpr γ (simplify cexpr)
   = strengthenMeet t (uTop $ F.exprReft e)
-  | higherOrderFlag γ, App f x <- simplify cexpr
+  | higherOrderFlag γ || isDFunApp, App f x <- simplify cexpr
   = case (funExpr γ f, argForAllExpr x) of
       (Just f', Just x')
                  | not (if typeclass (getConfig γ) then GM.isEmbeddedDictExpr x else GM.isPredExpr x) -- (isClassPred $ exprType x)
@@ -1446,6 +1548,16 @@ makeSingleton γ cexpr t
   | otherwise
   = t
   where
+    -- With @--typeclass@, a dictionary built from an instance with a context,
+    -- like @$dC = $fCInt $dCT@ for @instance C T => C Int@, is related to the
+    -- application of the dictionary function, which is how specifications
+    -- refer to it (#2799).
+    isDFunApp
+      | typeclass (getConfig γ)
+      , (Var v, _) <- collectArgs cexpr
+      = isDFunId v
+      | otherwise
+      = False
     argForAllExpr (Var x)
       | rankNTypes (getConfig γ)
       , Just e <- M.lookup x (forallcb γ)

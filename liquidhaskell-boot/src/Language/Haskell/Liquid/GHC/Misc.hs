@@ -684,6 +684,18 @@ expandVarType = expandTypeSynonyms . varType
 isEmbeddedDictExpr :: CoreExpr -> Bool
 isEmbeddedDictExpr = isEmbeddedDictType . exprType
 
+-- | Whether an expression is a dictionary function of an embedded class, or
+-- an application of one, like @$fEqList@ or @$fEqList $fEqInt@, which build
+-- the dictionary of @Eq [a]@.
+--
+-- The type and dictionary arguments might have been removed already, so this
+-- looks at the result type of the function instead of the type of the
+-- expression.
+isEmbeddedDictApp :: CoreExpr -> Bool
+isEmbeddedDictApp e = case collectArgs e of
+  (Var d, _) -> isEmbeddedDictType (snd (splitFunTys (snd (splitForAllTyCoVars (varType d)))))
+  _          -> False
+
 isEmbeddedDictVar :: Var -> Bool
 isEmbeddedDictVar v = F.notracepp msg . isEmbeddedDictType . varType $ v
   where
@@ -816,7 +828,30 @@ elabRnExpr rdr_expr = do
         -- `collectArgs` only takes direct applications. Another option would
         -- be using `collectFunSimple` here, which also looks through casts and
         -- ticks. We use the more conservative `collectArgs` for now.
-        return (fst $ Ghc.collectArgs $ inlineEvidenceLets e, mb_err)
+        return (betaReduce $ fst $ Ghc.collectArgs $ inlineEvidenceLets e, mb_err)
+
+-- | Reduces the applications of lambdas, like @(\\a b -> P a b) x y@ to
+-- @P x y@.
+--
+-- The desugarer produces them for the wrappers of data constructors, and the
+-- translation to the logic does not expect lambdas there (#2826).
+betaReduce :: CoreExpr -> CoreExpr
+betaReduce = go
+  where
+    go (App f a) = case go f of
+      Lam x b
+        | Type t <- a, isTyVar x
+        -> go (substExpr (extendTvSubst (mkEmptySubst (mkInScopeSet (exprFreeVars b))) x t) b)
+        | not (isTyVar x), not (isTypeArg a)
+        -> go (substCoreVar x (go a) b)
+      f' -> App f' (go a)
+    go (Lam x e) = Lam x (go e)
+    go (Let (NonRec x rhs) body) = Let (NonRec x (go rhs)) (go body)
+    go (Let (Rec xes) body) = Let (Rec [(x, go rhs) | (x, rhs) <- xes]) (go body)
+    go (Case e x t alts) = Case (go e) x t [Alt c xs (go rhs) | Alt c xs rhs <- alts]
+    go (Cast e co) = Cast (go e) co
+    go (Tick tick e) = Tick tick (go e)
+    go e = e
 
 -- | The errors that GHC reported for a specification, as one error that
 -- Liquid Haskell reports like its own, at the location of the first of them.
@@ -1014,3 +1049,33 @@ prependGHCRealQual = varQual_RDR realModule
 
 isFromGHCReal :: NamedThing a => a -> Bool
 isFromGHCReal x = Ghc.nameModule_maybe (Ghc.getName x) == Just realModule
+
+--------------------------------------------------------------------------------
+-- | Newtype coercions ---------------------------------------------------------
+--------------------------------------------------------------------------------
+
+-- | The newtype unwrapped by a coercion @NT ts ~ Rep@, if it is one. When
+-- possible, GHC eta-reduces the axiom of a newtype (e.g. @NT ~ []@ for
+-- @newtype NT a = NT [a]@) and applies it to the remaining type arguments
+-- with 'AppCo'.
+newTypeUnwrap :: Coercion -> Maybe TyCon
+newTypeUnwrap (AxiomCo ca _) = fst <$> isNewtypeAxiomRule_maybe ca
+newTypeUnwrap (AppCo co _)   = newTypeUnwrap co
+newTypeUnwrap _              = Nothing
+
+-- | The newtype wrapped by a coercion @Rep ~ NT ts@, if it is one. As in
+-- 'newTypeUnwrap', the axiom may be eta-reduced and applied with 'AppCo',
+-- either before or after it is flipped with 'SymCo'.
+newTypeWrap :: Coercion -> Maybe TyCon
+newTypeWrap (SymCo co)   = newTypeUnwrap co
+newTypeWrap (AppCo co _) = newTypeWrap co
+newTypeWrap _            = Nothing
+
+-- | Whether a coercion is a sequence of newtype wraps and unwraps joined with
+-- 'TransCo', as GHC produces for nested newtypes, e.g. @N:A ; N:B@ to unwrap
+-- @newtype A = A B@ and @newtype B = B Int@.
+isNewTypeSteps :: Coercion -> Bool
+isNewTypeSteps (TransCo co1 co2) = isNewTypeStep co1 && isNewTypeStep co2
+  where
+    isNewTypeStep co = isNewTypeSteps co || isJust (newTypeUnwrap co) || isJust (newTypeWrap co)
+isNewTypeSteps _ = False

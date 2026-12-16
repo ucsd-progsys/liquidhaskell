@@ -1,5 +1,7 @@
 module Language.Haskell.Liquid.Constraint.RewriteCase
-    (getCaseRewrites)
+    ( getCaseRewrites
+    , getLetRewrites
+    )
     where
 
 import           Language.Fixpoint.Types
@@ -26,6 +28,17 @@ getCaseRewrites γ spec =
        $ groupUnifiableEqualities
        $ getEqualities refinement
     where toSet = S.fromList . M.keys
+
+-- | The rewrite @x := e@ for a let binding @x@ whose type says @v = e@.
+getLetRewrites :: Symbol -> SpecType -> LocalRewrites
+getLetRewrites x spec =
+    let Reft (v, refinement) = ur_reft $ rt_reft spec
+    in unloop
+       [ (x, e)
+       | (e1, e2) <- getEqualities refinement
+       , e <- [ e2 | e1 == EVar v ] ++ [ e1 | e2 == EVar v ]
+       , not (v `S.member` exprSymbolsSet e)
+       ]
 
 -- | Generates substitutions for non-global variables that make @e1@ and @e2@
 -- equal.

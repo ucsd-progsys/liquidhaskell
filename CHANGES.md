@@ -2,6 +2,16 @@
 
 ## Next
 
+- Reject a data constructor that is refined both in a `data` declaration and
+  with a signature. It used to get both types, which could contradict each
+  other
+  [#2821](https://github.com/ucsd-progsys/liquidhaskell/issues/2821)
+  [#2822](https://github.com/ucsd-progsys/liquidhaskell/pull/2822)
+- Accept and check the constructors of a stratified type when they are refined
+  in a `data` declaration, as is done when they are refined with signatures.
+  Refining a stratified constructor in both places is an error
+  [#2793](https://github.com/ucsd-progsys/liquidhaskell/issues/2793)
+  [#2802](https://github.com/ucsd-progsys/liquidhaskell/pull/2802)
 - Reject refinements on the return type of data constructors given in
   `data ... where` declarations unless `--allow-unsafe-constructors` is set, as
   is already done for constructor signatures
@@ -16,8 +26,54 @@
   method at that specification, instead of at the class
   [#2798](https://github.com/ucsd-progsys/liquidhaskell/issues/2798)
   [#2800](https://github.com/ucsd-progsys/liquidhaskell/pull/2800)
+- With `--typeclass`, allow refinements to use class methods together with
+  measures that only exist in the logic, such as uninterpreted measures
+  [#2791](https://github.com/ucsd-progsys/liquidhaskell/issues/2791)
+  [#2803](https://github.com/ucsd-progsys/liquidhaskell/pull/2803)
+- With `--typeclass`, allow the specifications of class methods to use measures
+  that only exist in the logic too
+  [#2791](https://github.com/ucsd-progsys/liquidhaskell/issues/2791)
+  [#2811](https://github.com/ucsd-progsys/liquidhaskell/pull/2811)
+- Support GHC 9.14.2, which instantiates unconstrained type variables with
+  `UnusedType` instead of `ZonkAny`
+  [#2804](https://github.com/ucsd-progsys/liquidhaskell/pull/2804)
+- Keep the refinements on the type arguments of a newtype when unwrapping it,
+  as for data types, and stop crashing on `{-@ newtype @-}` specifications of
+  newtypes with type parameters
+  [#2808](https://github.com/ucsd-progsys/liquidhaskell/issues/2808)
+  [#2812](https://github.com/ucsd-progsys/liquidhaskell/pull/2812)
+- Check the `{-@ newtype @-}` specification of a newtype with type parameters
+  when a value of it is constructed, which was skipped when GHC eta-reduced the
+  newtype axiom or wrapped a polymorphic value all at once
+  [#2813](https://github.com/ucsd-progsys/liquidhaskell/issues/2813)
+  [#2817](https://github.com/ucsd-progsys/liquidhaskell/pull/2817)
+- Handle nested newtypes like single-level ones: keep the refinements when
+  unwrapping them, and check the `{-@ newtype @-}` specification of an inner
+  newtype when wrapping, which was skipped before
+  [#2819](https://github.com/ucsd-progsys/liquidhaskell/issues/2819)
+  [#2820](https://github.com/ucsd-progsys/liquidhaskell/pull/2820)
+- Check the right-hand side of pattern bindings that bind no variables, like
+  `let () = e`, which GHC's simple optimizer used to drop before LH could see
+  it
+  [#2714](https://github.com/ucsd-progsys/liquidhaskell/issues/2714)
+  [#2823](https://github.com/ucsd-progsys/liquidhaskell/pull/2823)
+- With PLE, unfold local functions defined with `let` or `where`, like
+  `where p = churchPair x y`, where they are applied, as is done for the same
+  expression written inline. They are given to PLE as local rewrites
+  [#2707](https://github.com/ucsd-progsys/liquidhaskell/issues/2707)
+  [#2824](https://github.com/ucsd-progsys/liquidhaskell/pull/2824)
+- With `--typeclass`, allow specifications to use the methods of an instance
+  with a context, like `instance C T => C Int`. Its dictionary function was
+  given a sort without the dictionary arguments, which caused a sort error
+  [#2799](https://github.com/ucsd-progsys/liquidhaskell/issues/2799)
+  [#2825](https://github.com/ucsd-progsys/liquidhaskell/pull/2825)
+- With `--typeclass`, allow specifications to use data constructors, like
+  `v == []`, `v == [x]`, `v == (x, y)`, `v == Just x` or the constructors of the
+  module, which made LH panic or fail to find the constructors
+  [#2826](https://github.com/ucsd-progsys/liquidhaskell/issues/2826)
+  [#2827](https://github.com/ucsd-progsys/liquidhaskell/pull/2827)
 
-## 0.9.14.1.1 (2026-06-04)
+## 0.9.14.1.2 (2026-12-01)
 
 - Reject `ple` and `automatic-instances` annotations in modules that enable
   neither `--ple-local` nor `--ple`

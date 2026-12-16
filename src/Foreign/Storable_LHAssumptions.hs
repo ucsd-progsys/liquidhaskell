@@ -16,7 +16,7 @@ assume poke        :: (Storable a)
 
 assume peek        :: (Storable a)
                              => p:{v: (Ptr a) | 0 < (plen v)}
-                             -> (IO {v:a | v = (deref p)})
+                             -> IO a
 
 assume peekByteOff :: (Storable a)
                              => forall b. p:(Ptr b)

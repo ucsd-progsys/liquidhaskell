@@ -222,6 +222,23 @@ normalize _ e@(Lit _)
 normalize _ e@(Type _)
   = return e
 
+-- GHC joins the casts of nested newtypes into one, e.g. @ds |> (N:A ; N:B)@.
+-- We split it into one cast per newtype, @let x = ds |> N:A in x |> N:B@, so
+-- constraint generation can handle each wrap or unwrap on its own (#2819).
+normalize γ (Cast e (TransCo co1 co2))
+  | isNewTypeSteps (TransCo co1 co2)
+  = normalize γ (Cast (Cast e co1) co2)
+
+-- A polymorphic value can be wrapped in nested newtypes all at once, e.g.
+-- @[] |> (forall a. Sym N:B <a> ; Sym N:A <a>)@. We normalize the equivalent
+-- @/\a. ([] \@a) |> (Sym N:B <a> ; Sym N:A <a>)@, so the inner cast is split
+-- as above. 'stitch' keeps the new bindings under the type abstraction.
+normalize γ (Cast e co)
+  | Just (α, _, _, _, co') <- splitForAllCo_ty_maybe co
+  , isNewTypeSteps co'
+  = do e' <- stitch γ (Cast (App e (Type (mkTyVarTy α))) co')
+       return $ Lam α e'
+
 normalize γ (Cast e τ)
   = do e' <- normalizeName γ e
        return $ Cast e' τ

@@ -219,7 +219,6 @@ import GHC.Builtin.Types              as Ghc
     , liftedTypeKindTyConName
     , listTyCon
     , listTyConName
-    , zonkAnyTyCon
     , naturalTy
     , nilDataCon
     , stringTy
@@ -291,6 +290,7 @@ import GHC.Core.Coercion              as Ghc
     , coercionKind
     , isCoVar
     , mkRepReflCo
+    , splitForAllCo_ty_maybe
     )
 import GHC.Core.Coercion.Axiom        as Ghc
     ( coAxiomTyCon
@@ -360,7 +360,7 @@ import GHC.Core.TyCo.Rep              as Ghc
     ( Coercion
     , FunTyFlag(FTF_T_T, FTF_C_T)
     , ForAllTyFlag(Required)
-    , Coercion (AxiomCo, SymCo)
+    , Coercion (AppCo, AxiomCo, SymCo, TransCo)
     , TyLit(CharTyLit, NumTyLit, StrTyLit)
     , Type
         ( AppTy

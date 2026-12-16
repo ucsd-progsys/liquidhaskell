@@ -9,6 +9,7 @@
 module Language.Haskell.Liquid.Bare.Check
   ( checkTargetSpec
   , checkBareSpec
+  , checkCtorSpecs
   , checkTargetSrc
   , checkStratTys
   , checkADTRefinement
@@ -137,20 +138,22 @@ checkStratTy spec ltycon =
     pos = GM.sourcePos2SrcSpan (loc ltycon) (locE ltycon)
     err = ErrStratNotAdt pos (pprint (Ghc.tyConName $ val ltycon))
 
--- | Check that the given DataCon has a refinement type signature in the BareSpec.
+-- | Check that the given DataCon is refined in the BareSpec, either with a
+-- type signature or in a @data@ declaration. 'checkCtorSpecs' rejects it if it
+-- is refined in both.
 --
 -- Yields the names of the data constructors that are stratified.
 checkStratCtor :: Located TyCon -> BareSpec -> DataCon -> Validation Diagnostics [Name]
 checkStratCtor ltycon spec datacon
-  | hasRefinementTypeSignature datacon (map (val . fst) $ sigs spec)
-  = Success [ dataConName datacon ]
-  | otherwise = Failure $ mkDiagnostics mempty [ err ]
+  | null (refinedIn (map fst (sigs spec))) && null (refinedIn dataDeclCtors) =
+      Failure $ mkDiagnostics mempty [ err ]
+  | otherwise = Success [ dataConName datacon ]
   where
     pos = GM.sourcePos2SrcSpan (loc ltycon) (locE ltycon)
     err = ErrStratNotRefCtor pos (pprint $ dataConName datacon) (pprint $ Ghc.tyConName $ val ltycon)
-    hasRefinementTypeSignature :: DataCon -> [LHName] -> Bool
-    hasRefinementTypeSignature dc lns =
-      dataConName dc `elem` mapMaybe getLHGHCName lns
+    dataDeclCtors = [ dcName dc | dd <- dataDecls spec, dc <- concat (tycDCons dd) ]
+    refinedIn :: [Located LHName] -> [Located LHName]
+    refinedIn = filter ((== Just (dataConName datacon)) . getLHGHCName . val)
 
 
 ----------------------------------------------------------------------------------------------
@@ -175,6 +178,30 @@ checkBareSpec sp
     reflects  = S.map (fmap getLHNameSymbol) (Ms.reflects sp)
     measures  = fmap getLHNameSymbol . msName <$> Ms.measures sp
     fields    = map (fmap getLHNameSymbol) $ concatMap dataDeclFields (Ms.dataDecls sp)
+
+-- | Check that no data constructor is refined both in a @data@ declaration and
+-- with a signature. It would get both types, which could contradict each other.
+--
+-- > {-@ data T = A { x :: {v:Int | v > 0} } @-}
+-- > {-@ A :: {v:Int | v < 0} -> T @-} -- Rejected
+--
+-- This is only for the spec of the module being checked. The lifted specs of
+-- the dependencies have both, because 'makeLiftedSpec' adds the types of the
+-- data constructors to the assumed signatures. This prevents us from calling
+-- @checkCtorSpecs@ in 'checkBareSpec'.
+checkCtorSpecs :: Ms.BareSpec -> Either Diagnostics ()
+checkCtorSpecs sp
+  | null errs = Right ()
+  | otherwise = Left (mkDiagnostics mempty errs)
+  where
+    errs =
+      [ ErrDupSpecs (GM.fSrcSpan x) (pprint n) (map GM.fSrcSpan [x, dc])
+      | x <- map fst (Ms.sigs sp ++ Ms.asmSigs sp)
+      , Just n <- [getLHGHCName (val x)]
+      , dc <- dataDeclCtors
+      , getLHGHCName (val dc) == Just n
+      ]
+    dataDeclCtors = [ dcName dc | dd <- Ms.dataDecls sp, dc <- concat (tycDCons dd) ]
 
 dataDeclFields :: DataDecl -> [F.Located LHName]
 dataDeclFields = filter (not . GM.isTmpSymbol . getLHNameSymbol . F.val)
@@ -229,7 +256,7 @@ checkTargetSpec specs src env cbs tsp
                         (runReader (foldMapM (checkBind bsc "constructor"  emb tcEnv env) (txCtors $ gsCtors      (gsData tsp))) ef)
                      <> runReader (foldMapM (checkBind bsc "assume"       emb tcEnv env) (gsAsmSigs    (gsSig tsp))) ef
                      <> runReader (foldMapM (checkBind bsc "reflect"      emb tcEnv env . (\sig@(_,s) -> F.notracepp (show (ty_info (toRTypeRep (F.val s)))) sig)) (gsRefSigs (gsSig tsp))) ef
-                     <> runReader (checkTySigs bsc cbs            emb tcEnv env                (gsSig tsp)) ef
+                     <> runReader (checkTySigs bsc allowTC cbs    emb tcEnv env                (gsSig tsp)) ef
                      -- ++ mapMaybe (checkTerminationExpr             emb       env) (gsTexprs     (gsSig  sp))
                      <> runReader (foldMapM (checkBind bsc "class method" emb tcEnv env) (clsSigs      (gsSig tsp))) ef
                      <> runReader (foldMapM (checkInv bsc emb tcEnv env)                 (gsInvariants (gsData tsp))) ef
@@ -268,6 +295,7 @@ checkTargetSpec specs src env cbs tsp
     sigs             = gsTySigs (gsSig tsp) ++ gsAsmSigs (gsSig tsp) ++ gsCtors (gsData tsp)
     -- allowTC          = typeclass (getConfig sp)
     bsc              = bscope (getConfig tsp)
+    allowTC          = typeclass (getConfig tsp)
     noPrune          = not (pruneFlag tsp)
     txCtors ts       = [(v, fmap (mapReft (mapReftField (F.filterUnMatched temps))) t) | (v, t) <- ts]
     temps            = F.makeTemplates $ gsUnsorted $ gsData tsp
@@ -340,6 +368,7 @@ checkPlugged xs = mkDiagnostics mempty (map mkError (filter (hasHoleTy . val . s
 
 --------------------------------------------------------------------------------
 checkTySigs :: BScope
+            -> Bool
             -> [CoreBind]
             -> F.TCEmb TyCon
             -> Bare.TyConMap
@@ -347,7 +376,7 @@ checkTySigs :: BScope
             -> GhcSpecSig
             -> ElabM Diagnostics
 --------------------------------------------------------------------------------
-checkTySigs bsc cbs emb tcEnv senv sig =
+checkTySigs bsc allowTC cbs emb tcEnv senv sig =
   do ef <- ask
      pure $ mconcat (runReader (traverse (check senv) topTs) ef)
                    -- = concatMap (check env) topTs
@@ -369,7 +398,7 @@ checkTySigs bsc cbs emb tcEnv senv sig =
                        , bindF = \env acc v -> runReader (errs env v) ef <> acc
                        , exprF = \_   acc _ -> acc
                        }
-    vSort            = Bare.varSortedReft emb
+    vSort            = Bare.varSortedReft allowTC emb
     errs :: F.SEnv F.SortedReft -> Var -> ElabM Diagnostics
     errs env v       = case M.lookup v locTm of
                          Nothing -> pure emptyDiagnostics

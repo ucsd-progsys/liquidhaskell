@@ -17,6 +17,7 @@ module Language.Haskell.Liquid.Bare.Elaborate
   ( fixExprToHsExpr
   , elaborateSpecType
   , elaborateSpecTypeWith
+  , LogicFunctions
   -- , buildSimplifier
   )
 where
@@ -30,14 +31,18 @@ import           Language.Haskell.Liquid.Types.Errors
 import           Language.Haskell.Liquid.Types.RType
 import           Language.Haskell.Liquid.Types.RTypeOp
 import           Language.Haskell.Liquid.Types.RefType
-                                                ( ofType )
+                                                ( ofType, toType )
 import qualified Data.List                     as L
 import qualified Data.HashMap.Strict           as M
 import qualified Data.HashSet                  as S
 import           Control.Monad.Free
+import           Control.Monad                  ( forM )
 
 import           Data.Char                      ( isUpper )
 import           GHC.Types.Name.Occurrence
+import           GHC.Types.Id                   ( mkLocalId )
+import           GHC.Core.Type                  ( mkSpecForAllTys )
+import           GHC.Tc.Utils.Env               ( tcExtendIdEnv )
 import qualified Liquid.GHC.API as Ghc
 import qualified Data.Maybe                    as Mb
 import qualified Control.Exception             as Ex
@@ -284,35 +289,86 @@ canonicalizeDictBinder bs (e', bs') = (renameDictBinder bs bs' e', bs)
     where tbl = F.notracepp "TBL" $ M.fromList (zip ds canonicalDs)
 
 elaborateSpecType
-  :: (CoreExpr -> F.Expr)
+  :: LogicFunctions
+  -> (CoreExpr -> F.Expr)
   -> (CoreExpr -> TcRn CoreExpr)
   -> SpecType
   -> TcRn SpecType
-elaborateSpecType coreToLogic simplifier t = GM.withWiredIn $ do
-  elaborateSpecTypeWith (\_ _ -> pure ()) coreToLogic simplifier t
+elaborateSpecType logicFunctions coreToLogic simplifier t =
+  elaborateSpecTypeWith logicFunctions (\_ _ -> pure ()) coreToLogic simplifier t
 
 -- | Elaborate a specification to make type class dictionaries explicit,
 -- and expose the Core expression generated for every non-trivial
 -- refinement together with its refined checking type.
 --
--- @elaborateSpecTypeWith collect coreToLogic simplify (x0:t0 -> ... -> v:tn)@ calls
+-- @elaborateSpecTypeWith fs collect coreToLogic simplify (x0:t0 -> ... -> v:tn)@ calls
 -- @collect et (\<env> -> ti')@ for each @i@, where @ti'@ is @ti@ with the
 -- refinement predicate replaced by @true@, @et@ is the elaborated Core
 -- expression of @\<env> -> ti@, and @env@ are the local bindings @xi@, @v@ in
 -- scope.
+--
+-- The refinements can use the functions @fs@ of the logic, even if they have
+-- no Haskell definition.
 elaborateSpecTypeWith
-  :: (CoreExpr -> SpecType -> TcRn ())
+  :: LogicFunctions
+  -> (CoreExpr -> SpecType -> TcRn ())
   -> (CoreExpr -> F.Expr)
   -> (CoreExpr -> TcRn CoreExpr)
   -> SpecType
   -> TcRn SpecType
-elaborateSpecTypeWith collect coreToLogic simplifier t = GM.withWiredIn $ do
-  (t', xs) <- elaborateSpecType' collect (pure ()) coreToLogic simplifier t
-  case xs of
-    _ : _ -> panic
-      Nothing
-      "elaborateSpecType: invariant broken. substitution list for dictionary is not completely consumed"
-    _ -> pure t'
+elaborateSpecTypeWith logicFunctions collect coreToLogic simplifier t =
+  GM.withWiredIn $ withLogicFunctions logicFunctions elaborate t
+ where
+  elaborate t0 = do
+    (t', xs) <- elaborateSpecType' collect (pure ()) coreToLogic simplifier t0
+    case xs of
+      _ : _ -> panic
+        Nothing
+        "elaborateSpecType: invariant broken. substitution list for dictionary is not completely consumed"
+      _ -> pure t'
+
+-- | Functions of the logic with their types, which refinements can use when
+-- they are elaborated, like uninterpreted measures. GHC knows nothing about
+-- them otherwise.
+type LogicFunctions = [(F.Symbol, SpecType)]
+
+-- | @withLogicFunctions fs elaborate t@ elaborates @t@ with the functions @fs@
+-- in the local environments of the renamer and the typechecker.
+--
+-- The names of these functions are usually qualified, but the renamer only
+-- finds local names that are unqualified. So each function is bound to an
+-- unqualified stand-in name, which replaces its name in @t@ during elaboration.
+-- Afterwards, the stand-in names and the variables of the stand-ins in the
+-- elaborated Core are replaced with the original names.
+withLogicFunctions
+  :: LogicFunctions
+  -> (SpecType -> TcRn SpecType)
+  -> SpecType
+  -> TcRn SpecType
+withLogicFunctions [] elaborate t = elaborate t
+withLogicFunctions fs elaborate t = do
+  standIns <- forM fs $ \(x, ft) -> do
+    u <- getUniqueM
+    let n = mkInternalName u (mkVarOcc (F.symbolString (standInSymbol x))) noSrcSpan
+    pure (x, mkLocalId n ManyTy (logicFunctionType ft))
+  let toStandIn = M.fromList [ (x, standInSymbol x) | (x, _) <- fs ]
+      fromStandIn = M.fromList $
+        [ (standInSymbol x, x) | (x, _) <- fs ] ++
+        [ (F.symbol v, x) | (x, v) <- standIns ]
+  t' <- tcExtendIdEnv (map snd standIns) $
+          elaborate (substSymbols toStandIn t)
+  pure (substSymbols fromStandIn t')
+ where
+  -- Starting with a lowercase letter, the stand-in is not taken to be
+  -- qualified, and it cannot be the name of a local binder in a refinement.
+  standInSymbol = F.mappendSym "logic$"
+  substSymbols m = fmap (F.substa (\x -> M.lookupDefault x x m))
+  -- 'toType' quantifies type variables visibly, as in @forall a -> t@, so GHC
+  -- would take the first argument of a polymorphic function to be a type.
+  -- Quantify them invisibly instead, as in @forall a. t@.
+  logicFunctionType ft =
+    let (tvs, body) = splitForAllTyCoVars (toType False ft)
+     in mkSpecForAllTys tvs body
 
 elaborateSpecType'
   :: (CoreExpr -> SpecType -> TcRn ())
@@ -477,9 +533,12 @@ elaborateSpecType' collect partialTp coreToLogic simplify t =
 
 
 
+        dataCons <- dataConRdrNames e
+        let
           hsExpr =
-            buildHsExpr (fixExprToHsExpr (S.fromList origBinders) e)
-                        querySpecType :: LHsExpr GhcPs
+            buildHsExpr
+              (fixExprToHsExpr (FixExprEnv (S.fromList origBinders) dataCons) e)
+              querySpecType :: LHsExpr GhcPs
           exprWithTySigs = noLocA $ ExprWithTySig
             noAnn
             hsExpr
@@ -606,15 +665,58 @@ renameBinderSort f = rename
   rename (   F.FApp t0 t1 ) = F.FApp (rename t0) (rename t1)
 
 
+-- | The names that 'fixExprToHsExpr' needs to know about.
+data FixExprEnv = FixExprEnv
+  { fixBinders  :: S.HashSet F.Symbol
+    -- ^ The binders of the specification, which are not data constructors
+  , fixDataCons :: M.HashMap F.Symbol RdrName
+    -- ^ The names of the data constructors used in the expression
+  }
+
+-- | The names of the data constructors in scope that an expression mentions.
+--
+-- Building the names from the symbols, like @GHC.Internal.Maybe.Just@, only
+-- works if the module that defines a constructor is imported with that name.
+-- Instead, we look the constructors up in the environment of the module and
+-- give GHC their exact names (#2826).
+dataConRdrNames :: F.Expr -> TcRn (M.HashMap F.Symbol RdrName)
+dataConRdrNames e = do
+  rdrEnv <- tcg_rdr_env <$> getGblEnv
+  pure $ M.fromList
+    [ (x, getRdrName n)
+    | x <- S.toList (F.syms e)
+    , let (_, s) = GM.splitModuleName x
+    , Just (c, _) <- [F.unconsSym s]
+    , isUpper c
+    , gre <- lookupGRE rdrEnv (LookupOccName (mkDataOcc (F.symbolString s)) SameNameSpace)
+    , let n = greName gre
+    , F.symbol n == x
+    ]
+
+-- | The name of a tuple constructor, like @GHC.Internal.Tuple.,@ for pairs.
+--
+-- Tuple constructors are built-in syntax, which is not in the environment of
+-- the module, so they are not found by 'dataConRdrNames'.
+tupleDataConRdrName :: F.Symbol -> Maybe RdrName
+tupleDataConRdrName x
+  | not (null commas), all (== ',') commas
+  = Just (getRdrName (tupleDataCon Boxed (length commas + 1)))
+  | otherwise
+  = Nothing
+  where
+    commas = F.symbolString (snd (GM.splitModuleName x))
+
 -- | Embed fixpoint expressions into parsed haskell expressions.
 --   It allows us to bypass the GHC parser and use arbitrary symbols
 --   for identifiers (compared to using the string API)
-fixExprToHsExpr :: S.HashSet F.Symbol -> F.Expr -> LHsExpr GhcPs
+fixExprToHsExpr :: FixExprEnv -> F.Expr -> LHsExpr GhcPs
 fixExprToHsExpr _ (F.ECon c) = constantToHsExpr c
 fixExprToHsExpr env (F.EVar x)
-  | x == F.symbol (show '[]) =  GM.notracePpr "Empty" $ nlHsVar (mkVarUnqual (mkFastString "[]"))
-  | x == F.symbol (show '(:)) = GM.notracePpr "Cons" $ nlHsVar (mkVarUnqual (mkFastString ":"))
-  | otherwise = GM.notracePpr "Var" $ nlHsVar (symbolToRdrName env x)
+  | x == F.symbol (show '[]) = nlHsVar (getRdrName nilDataCon)
+  | x == F.symbol (show '(:)) = nlHsVar (getRdrName consDataCon)
+  | Just n <- tupleDataConRdrName x = nlHsVar n
+  | Just n <- M.lookup x (fixDataCons env) = nlHsVar n
+  | otherwise = GM.notracePpr "Var" $ nlHsVar (symbolToRdrName (fixBinders env) x)
 fixExprToHsExpr env (F.EApp e0 e1) =
   mkHsApp (fixExprToHsExpr env e0) (fixExprToHsExpr env e1)
 fixExprToHsExpr env (F.ENeg e) =

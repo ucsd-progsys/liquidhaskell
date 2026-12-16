@@ -51,7 +51,7 @@ import           Language.Haskell.Liquid.Types.Types
 import           Language.Haskell.Liquid.Types.Variance
 import qualified Language.Haskell.Liquid.Misc           as Misc
 import qualified Language.Haskell.Liquid.Measure        as Measure
-import           Language.Fixpoint.Parse                hiding (Parser, dataDeclP, refBindP, refP, refDefP, parseTest')
+import           Language.Haskell.Liquid.Parse.Expr
 import qualified Liquid.GHC.API                         as GHC
 
 import Control.Monad.State
@@ -71,7 +71,7 @@ parseSpecComments specComments =
       Left errors
   where
     go :: ([Error], [BPspec])   -- accumulated errors and parsed specs (in reverse order)
-       -> LHPState              -- parser state (primarily infix operator priorities)
+       -> PState                -- parser state (primarily infix operator priorities)
        -> [(SourcePos, String)] -- remaining unparsed spec comments
        -> ([Error], [BPspec])   -- final errors and parsed specs
     go (errors, specs) _ []
@@ -83,18 +83,7 @@ parseSpecComments specComments =
           Left err'       -> go (parseErrorBundleToErrors err' ++ errors, specs) pstate xs
           Right (st,spec) -> go (errors,spec ++ specs) st xs
 
-type LHPState = PStateV LocSymbol
-type Parser = ParserV LocSymbol
-
-instance ParseableV LocSymbol where
-  parseV = locSymbolP
-  mkSu = toKVarSubst . M.fromList . reverse . filter notTrivial
-    where
-      notTrivial (x, EVar y) = x /= val y
-      notTrivial _           = True
-  vFromString = fmap symbol
-
-initPStateWithList :: LHPState
+initPStateWithList :: PState
 initPStateWithList
   = initPState
       { empList    = Just $ \lx -> EVar (symbol (show '[]) <$ lx)
@@ -135,7 +124,7 @@ mapRight _ (Left x)  = Left x
 -- start at different columns, and we do not want layout info to carry
 -- across different such comments.
 --
-parseWithError :: forall a. LHPState -> Parser a -> SourcePos -> String -> Either (ParseErrorBundle String Void) (LHPState, a)
+parseWithError :: forall a. PState -> Parser a -> SourcePos -> String -> Either (ParseErrorBundle String Void) (PState, a)
 parseWithError pstate parser p s =
   case snd (runIdentity (runParserT' (runStateT doParse pstate{supply = 0, layoutStack = Empty}) internalParserState)) of
     Left peb -> Left peb
