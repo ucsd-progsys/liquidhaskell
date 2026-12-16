@@ -307,3 +307,163 @@ fivesUp :: Int -> Stream Int
 fivesUp n
   | n `mod` 5 == 0 = SCons n (fivesUp (n + 1))
   | otherwise      = fivesUp (n + 1)
+
+--------------------------------------------------------------------------------
+-- 11. Minimal end-to-end coinductive proof (upPos)
+--
+-- EXPECTED:
+-- up : ACCEPT (PRODUCTIVE CORECURSION).
+-- allPos : ACCEPT (POSITIVE COPREDICATE).
+-- upPos : ACCEPT (COINDUCTIVE PROOF).
+--
+-- This is a minimal example exercising all three proposed annotations.
+-- up is constructor-guarded, allPos has a positive recursive occurrence,
+-- and upPos establishes the copredicate through finite-prefix induction.
+--------------------------------------------------------------------------------
+
+{-@ reflect up @-}
+up :: Int -> Stream Int
+up n = SCons n (up (n + 1))
+
+{-@ copredicate allPos @-}
+allPos :: Stream Int -> Bool
+allPos (SCons x xs) = x > 0 && allPos xs
+
+{-@ colemma upPos
+    :: n:{Int | n > 0}
+    -> {allPos (up n)}
+  @-}
+upPos :: Int -> Proof
+upPos n = upPos (n + 1)
+
+
+--------------------------------------------------------------------------------
+-- 12. Mixed recursion with a non-terminating unguarded path
+--
+-- EXPECTED: REJECT (TERMINATION + PRODUCTIVITY ERRORS).
+--
+-- The True branch is productive: its recursive call is guarded by SCons.
+-- The False branch recursively calls badMixed without producing a constructor
+-- and without decreasing any termination metric.
+--
+-- Accepting the productive branch must not disable ordinary termination
+-- checking for the unguarded recursive path.
+--------------------------------------------------------------------------------
+
+{-@ reflect badMixed @-}
+badMixed :: Bool -> Stream Int
+badMixed True  = SCons 1 (badMixed True)
+badMixed False = badMixed False
+
+
+--------------------------------------------------------------------------------
+-- 13. Bounded consumer of codata (takeS)
+--
+-- EXPECTED: ACCEPT (TERMINATING CODATA CONSUMER).
+--
+-- Unlike slength, takeS consumes only a finite prefix of the stream.
+-- Its recursive calls decrease the finite argument n, independently
+-- of the structure of the codata input.
+--
+-- This demonstrates that codata consumers are permitted when their
+-- termination can be established independently.
+--------------------------------------------------------------------------------
+
+{-@ reflect takeS @-}
+{-@ takeS
+    :: n:{Int | n >= 0}
+    -> Stream a
+    -> [a]
+    / [n]
+  @-}
+takeS :: Int -> Stream a -> [a]
+takeS n _ | n <= 0 = []
+takeS n (SCons x xs) = x : takeS (n - 1) xs
+
+
+--------------------------------------------------------------------------------
+-- 14. Compositional positivity in copredicates
+--
+-- EXPECTED:
+-- doubleNeg          : ACCEPT (POSITIVE RECURSIVE OCCURRENCE).
+-- implicationPositive: ACCEPT (POSITIVE RECURSIVE OCCURRENCE).
+-- implicationNegative: REJECT (NON-MONOTONE COPREDICATE).
+--
+-- Double negation preserves positive polarity.
+--
+-- Boolean implication is represented as `not p || q`:
+--   * The antecedent p is negative.
+--   * The consequent q is positive.
+--
+-- Positivity checking must compose polarity through nested logical
+-- expressions rather than merely rejecting direct occurrences under
+-- Boolean negation.
+--------------------------------------------------------------------------------
+
+{-@ copredicate doubleNeg @-}
+doubleNeg :: Stream a -> Bool
+doubleNeg (SCons _ xs) =
+    not (not (doubleNeg xs))
+
+
+-- A recursive occurrence in the consequent of an implication is positive.
+-- Here, (x > 0) => implicationPositive xs is represented as:
+-- not (x > 0) || implicationPositive xs.
+
+{-@ copredicate implicationPositive @-}
+implicationPositive :: Stream Int -> Bool
+implicationPositive (SCons x xs) =
+    (x <= 0) || implicationPositive xs
+
+
+-- A recursive occurrence in the antecedent of an implication is negative.
+-- Here, implicationNegative xs => (x > 0) is represented as:
+-- not (implicationNegative xs) || (x > 0).
+
+{-@ copredicate implicationNegative @-}
+implicationNegative :: Stream Int -> Bool
+implicationNegative (SCons x xs) = not (implicationNegative xs) || (x > 0)
+
+
+--------------------------------------------------------------------------------
+-- 15. Selective unfolding of corecursive generators
+--
+-- EXPECTED:
+-- onesS     : ACCEPT (PRODUCTIVE CORECURSION).
+-- onesHead  : ACCEPT (ONE-LAYER SELECTOR OBSERVATION).
+-- onesTail  : ACCEPT (ONE-LAYER SELECTOR OBSERVATION).
+--
+-- Unrestricted unfolding of the recursive generator equation must not
+-- be exposed to PLE.
+--
+-- Observations through selectors must nevertheless remain available:
+--   sheadS onesS == 1
+--   stailS onesS == onesS
+--
+-- These observations should be provable without unrestricted recursive
+-- unfolding of onesS.
+--------------------------------------------------------------------------------
+
+{-@ reflect onesS @-}
+onesS :: Stream Int
+onesS = SCons 1 onesS
+
+{-@ onesHead :: {sheadS onesS == 1} @-}
+onesHead :: Proof
+onesHead = ()
+
+{-@ onesTail :: {stailS onesS == onesS} @-}
+onesTail :: Proof
+onesTail = ()
+
+
+--------------------------------------------------------------------------------
+-- SCOPE QUESTION: GADT / INDEXED CODATA
+--
+-- EqC1 above uses an indexed/GADT-style codata witness.
+-- Whether this form of codata is supported in v1 remains an open
+-- architectural question.
+--
+-- The first-order algebraic codata restriction does not, by itself,
+-- establish whether refinement-indexed GADT codata is supported.
+--------------------------------------------------------------------------------
