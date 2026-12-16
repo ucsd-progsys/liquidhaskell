@@ -78,6 +78,10 @@
   module, which made LH panic or fail to find the constructors
   [#2826](https://github.com/ucsd-progsys/liquidhaskell/issues/2826)
   [#2827](https://github.com/ucsd-progsys/liquidhaskell/pull/2827)
+- With `--typeclass`, opaque-reflect functions with class constraints with
+  their dictionaries as arguments, so that reflected functions can call them
+  [#2833](https://github.com/ucsd-progsys/liquidhaskell/issues/2833)
+  [#2834](https://github.com/ucsd-progsys/liquidhaskell/pull/2834)
 
 ## 0.9.14.1.2 (2026-12-01)
 
