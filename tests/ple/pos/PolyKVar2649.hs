@@ -1,5 +1,5 @@
 {-@ LIQUID "--ple" @-}
-module PolyKVar2649 where
+module PolyKVar2649 (wrap) where
 
 -- | A polymorphic helper with kvar-inferred refinements.
 -- The spec says: given input satisfying some kvar, produce output satisfying some kvar.

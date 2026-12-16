@@ -494,6 +494,10 @@ data TError t =
                       }
     -- ^ The refinement of a data constructor doesn't admit a
     -- refinement on the return type that isn't deemd safe
+  | ErrExportedHole { pos :: !SrcSpan
+                    , var :: !Doc
+                    }
+    -- ^ The signature of an exported definition has a refinement hole
   | ErrStratNotAdt { pos :: !SrcSpan
                    , tyName :: !Doc
                    }
@@ -1147,6 +1151,12 @@ ppError' _ dCtx (ErrCtorRefinement _ ctorName)
         $+$ dCtx
         $+$ nest 4 (text "Were you trying to use `Ix` from `Language.Haskell.Liquid.ProofCombinators`?")
         $+$ nest 4 (text "You can disable this error by enabling the flag `--allow-unsafe-constructors`")
+
+ppError' _ dCtx (ErrExportedHole _ v)
+  = text "The signature of" <+> ppTicks v <+> "is exported but has a refinement hole `_`"
+        $+$ dCtx
+        $+$ nest 4 (text "Modules that import it would get whatever refinement this module happens to allow.")
+        $+$ nest 4 (text "Write the refinement out, or stop exporting" <+> ppTicks v)
 
 ppError' _ dCtx (ErrStratNotAdt _ tyName)
   = text "The type" <+> tyName
