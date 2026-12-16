@@ -614,6 +614,7 @@ executable errors
                     , CtorDataAndAssume
                     , CtorDataAndSig
                     , ExportedPredicateHole
+                    , ExportedPredicateHoleAlias
                     , CyclicExprAlias0
                     , CyclicExprAlias1
                     , CyclicExprAlias2
@@ -1573,6 +1574,7 @@ executable unit-pos-2
                     , Hole00
                     , Hole_app
                     , Hole_fun
+                    , ExportedTypeHoles
                     , Holes
                     , Holes_Slicing
                     , Hutton

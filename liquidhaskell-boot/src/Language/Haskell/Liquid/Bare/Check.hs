@@ -364,12 +364,12 @@ hasSafeReturnRefinement = validRef . getRetTyRef
 --
 -- > {-@ g :: x:Int -> {v:Int | _} @-} -- Rejected if g is exported
 --
--- A hole is inferred from the uses of @g@ in this module only. If there are
--- none, it is solved as @False@, and the modules that import @g@ could prove
--- anything with it.
+-- The predicate for the refinement hole is inferred from the implementation
+-- of the module, and we don't want the API of the module to depend on the
+-- implementation.
 --
--- Type holes, as in @g :: x:_ -> _@, have no refinement to infer when @g@ is
--- exported, so only refinement holes are left in the signatures at this point.
+-- Also, @False@ is inferred for holes in unused bindings, which would cancel
+-- static checks in downstream modules if imported.
 checkExportedHoles :: TargetSrc -> [(Var, LocSpecType)] -> Diagnostics
 checkExportedHoles src sigs = mkDiagnostics mempty
   [ ErrExportedHole (GM.sourcePosSrcSpan $ loc t) (pprint x)
