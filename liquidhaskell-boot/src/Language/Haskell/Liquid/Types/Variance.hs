@@ -56,13 +56,35 @@ instance F.PPrint Variance where
 
 
 
+-- | The variance of each parameter of a type constructor, from the
+-- positions at which the parameters occur in the fields of its constructors.
+--
+-- Note [Synonyms in field types]
+-- ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+-- Field types are expanded before the walk, here and in 'dataConsOfTyCon'.
+-- The walk stops at a reference to the constructor itself and treats a
+-- reference to a mutually recursive constructor as bivariant, and both
+-- tests compare constructors as written.  A field whose type goes through a
+-- synonym of a synonym, as in
+--
+-- > type Fs a = [F a]
+-- > type Ts a = Fs a
+-- > data F a = Node a (Ts a) | Leaf a
+--
+-- passes neither: the walk from @F@ reaches @Ts@, follows its right-hand
+-- side to @Fs@, and from there to @F@ again, while 'dataConsOfTyCon' finds
+-- only @Ts@ reachable from @F@, which has no constructors to look into, so
+-- @Fs@ and @F@ are not mutually recursive and the walk recurses for ever.
+-- Expanded, the field reads @[F a]@ and the walk stops at @F@.  A type with
+-- no parameter was spared only because the 'zipWith' over its arguments
+-- never forced the recursive call.
 makeTyConVariance :: TyCon -> VarianceInfo
 makeTyConVariance tyCon = varSignToVariance <$> tvs
   where
     tvs = GM.tyConTyVarsDef tyCon
 
     varsigns = if Ghc.isTypeSynonymTyCon tyCon
-                  then go True (fromJust $ Ghc.synTyConRhs_maybe tyCon)
+                  then go True (Ghc.expandTypeSynonyms $ fromJust $ Ghc.synTyConRhs_maybe tyCon)
                   else L.nub $ concatMap goDCon $ Ghc.tyConDataCons tyCon
 
     varSignToVariance v = case filter (\p -> GM.showPpr (fst p) == GM.showPpr v) varsigns of
@@ -71,7 +93,7 @@ makeTyConVariance tyCon = varSignToVariance <$> tvs
                             _        -> Bivariant
 
 
-    goDCon dc = concatMap (go True . irrelevantMult) (Ghc.dataConOrigArgTys dc)
+    goDCon dc = concatMap (go True . Ghc.expandTypeSynonyms . irrelevantMult) (Ghc.dataConOrigArgTys dc)
 
     go pos (FunTy _ _ t1 t2) = go (not pos) t1 ++ go pos t2
     go pos (ForAllTy _ t)    = go pos t
@@ -104,7 +126,8 @@ makeTyConVariance tyCon = varSignToVariance <$> tvs
 dataConsOfTyCon :: TyCon -> S.HashSet TyCon
 dataConsOfTyCon = dcs S.empty
   where
-    dcs vis c                 = mconcat $ go vis <$> [irrelevantMult t | dc <- Ghc.tyConDataCons c, t <- Ghc.dataConOrigArgTys dc]
+    -- See Note [Synonyms in field types]
+    dcs vis c                 = mconcat $ go vis <$> [Ghc.expandTypeSynonyms (irrelevantMult t) | dc <- Ghc.tyConDataCons c, t <- Ghc.dataConOrigArgTys dc]
     go  vis (FunTy _ _ t1 t2) = go vis t1 `S.union` go vis t2
     go  vis (ForAllTy _ t)    = go vis t
     go  _   (TyVarTy _)       = S.empty
