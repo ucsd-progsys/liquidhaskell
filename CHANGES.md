@@ -82,6 +82,12 @@
   their dictionaries as arguments, so that reflected functions can call them
   [#2833](https://github.com/ucsd-progsys/liquidhaskell/issues/2833)
   [#2834](https://github.com/ucsd-progsys/liquidhaskell/pull/2834)
+- With `--typeclass`, lift every class defined in the module to the logic,
+  not only the classes with a specification for some method, so that their
+  methods can be used in specifications. The default methods of these classes
+  are reflected too
+  [#2744](https://github.com/ucsd-progsys/liquidhaskell/issues/2744)
+  [#2831](https://github.com/ucsd-progsys/liquidhaskell/pull/2831)
 - With `--typeclass`, fix a panic with `Not in scope` when a specification uses
   a function or a method that is in scope through a module other than the one
   that defines it, like a reexport or `Prelude`

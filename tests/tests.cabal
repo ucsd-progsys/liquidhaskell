@@ -2765,6 +2765,8 @@ executable typeclass-pos
                     , UninterpretedMeasureMethod
                     , T2799
                     , T2826
+                    , T2744
+                    , T2744Lib
                     , T2832
                     , T2832LibA
                     , T2832LibB
@@ -2792,6 +2794,8 @@ executable typeclass-neg
                     , UninterpretedMeasureMethod
                     , T2799
                     , T2826
+                    , T2744
+                    , T2744Lib
                     , T2832
                     , T2832LibA
                     , T2832LibB
