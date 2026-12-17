@@ -82,6 +82,12 @@
   their dictionaries as arguments, so that reflected functions can call them
   [#2833](https://github.com/ucsd-progsys/liquidhaskell/issues/2833)
   [#2834](https://github.com/ucsd-progsys/liquidhaskell/pull/2834)
+- With `--typeclass`, lift every class defined in the module to the logic,
+  not only the classes with a specification for some method, so that their
+  methods can be used in specifications. The default methods of these classes
+  are reflected too
+  [#2744](https://github.com/ucsd-progsys/liquidhaskell/issues/2744)
+  [#2831](https://github.com/ucsd-progsys/liquidhaskell/pull/2831)
 
 ## 0.9.14.1.2 (2026-12-01)
 

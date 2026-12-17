@@ -69,9 +69,16 @@ compileClasses src env (name, spec) rest =
                         )
                         instClss
                     ++ methods
+                    ++ defaultMethods
                     )
     }
-  clsDecls                = makeClassDataDecl (M.toList refinedMethods)
+  clsDecls                = makeClassDataDecl (M.toList liftedClasses)
+  -- Every class defined in this module is lifted, whether or not its methods
+  -- have specifications. The methods without a specification get their Haskell
+  -- types (#2744).
+  liftedClasses =
+    M.unionWith (++) refinedMethods (M.fromList [ (cls, []) | cls <- localClasses ])
+  localClasses = Mb.mapMaybe Ghc.tyConClass_maybe (_gsTcs src)
       -- class methods
   (refinedMethods, sigsNew) = foldr grabClassSig (mempty, mempty) (sigs spec)
   grabClassSig
@@ -91,6 +98,17 @@ compileClasses src env (name, spec) rest =
       Just vs -> Just (sig : vs)
   methods = [ makeGHCLHNameLocatedFromId x | (_, xs) <- instmethods, x <- xs ]
       -- instance methods
+
+  -- The default methods of the lifted classes defined in this module. An
+  -- instance that does not define a method uses the default, so the reflected
+  -- instance method refers to it (#2744).
+  defaultMethods =
+    [ makeGHCLHNameLocatedFromId dm
+    | cls <- M.keys liftedClasses
+    , (_, Just (n, _)) <- Ghc.classOpItems cls
+    , (Ghc.moduleName <$> Ghc.nameModule_maybe n) == Just (getModName name)
+    , Right dm <- [Bare.lookupGhcIdLHName env (makeGHCLHNameLocated n)]
+    ]
 
   instmethods :: [(Ghc.ClsInst, [Ghc.Var])]
   instmethods =
