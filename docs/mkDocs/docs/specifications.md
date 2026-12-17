@@ -436,7 +436,7 @@ Type and predicate aliases are exported and imported according to the following:
    the one from the lexicographically last module is exported (i.e. included in the resulting specification).
 
 See [tests/names/pos/ImportedTypeAlias.hs](https://github.com/ucsd-progsys/liquidhaskell/blob/develop/tests/names/pos/ImportedTypeAlias.hs)
-and [tests/names/pos/QualifiedPredAlias.hs](https://github.com/ucsd-progsys/liquidhaskell/blob/develop/tests/names/pos/QualifiedPredAlias.hs)
+and [tests/names/pos/QualifiedPredAliases.hs](https://github.com/ucsd-progsys/liquidhaskell/blob/develop/tests/names/pos/QualifiedPredAliases.hs)
 for examples.
 
 ## Infix Operators
