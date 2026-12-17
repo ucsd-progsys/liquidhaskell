@@ -989,13 +989,18 @@ resolveLogicNames cfg thisModule env globalRdrEnv lmap0 localVars lnameEnv priva
               return lhName
         _ -> Nothing
 
+    -- The parent is looked up by its 'Name', since it might be in scope only
+    -- with a qualifier, as in @import qualified M as Q@ (#2832).
     isClassTyCon parentName =
-      case GHC.lookupGRE globalRdrEnv (mkLookupGRE (LHTcName LHAnyModuleNameF) (symbol $ GHC.occNameString $ GHC.nameOccName parentName)) of
-        [parentGre] ->
+      case GHC.lookupGRE_Name globalRdrEnv parentName of
+        Just parentGre ->
           case GHC.greInfo parentGre of
             GHC.IAmTyCon GHC.ClassFlavour -> True
             _ -> False
-        _ -> False
+        -- The class is not in scope, as in @import M (method)@. Then the
+        -- parent of a variable can only be a class, since fields and data
+        -- constructors have their own 'GREInfo'.
+        Nothing -> True
 
     -- Resolves names of reflected functions or names in the logic map
     --
