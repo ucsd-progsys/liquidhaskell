@@ -86,6 +86,7 @@
   a function or a method that is in scope through a module other than the one
   that defines it, like a reexport or `Prelude`
   [#2832](https://github.com/ucsd-progsys/liquidhaskell/issues/2832)
+  [#2835](https://github.com/ucsd-progsys/liquidhaskell/pull/2835)
 
 ## 0.9.14.1.2 (2026-12-01)
 
