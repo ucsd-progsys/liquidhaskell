@@ -59,3 +59,22 @@ seven = 7
 {-@ three :: x:Int -> {v:Int | v == describe x} @-}
 three :: Int -> Int
 three _ = 3
+
+-- A recursive instance fails the termination check when it is reflected, but
+-- its method can be defined with a function, which is reflected opaquely.
+class Count a where
+  count :: a -> Int
+
+instance Count a => Count [a] where
+  count = countList
+
+countList :: Count a => [a] -> Int
+countList [] = 0
+countList (x:xs) = count x + countList xs
+
+instance Count Bool where
+  count _ = 1
+
+{-@ countTrue :: {v:Int | v == count True} @-}
+countTrue :: Int
+countTrue = 1

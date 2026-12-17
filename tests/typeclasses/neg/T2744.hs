@@ -1,6 +1,7 @@
-{-@ LIQUID "--expect-error-containing=T2744.hs:20:1" @-}
-{-@ LIQUID "--expect-error-containing=T2744.hs:24:1" @-}
-{-@ LIQUID "--expect-error-containing=T2744.hs:34:1" @-}
+{-@ LIQUID "--expect-error-containing=T2744.hs:23:1" @-}
+{-@ LIQUID "--expect-error-containing=T2744.hs:27:1" @-}
+{-@ LIQUID "--expect-error-containing=T2744.hs:37:1" @-}
+{-@ LIQUID "--expect-error-containing=T2744.hs:42:1" @-}
 {-@ LIQUID "--typeclass" @-}
 {-@ LIQUID "--reflection" @-}
 {-@ LIQUID "--ple" @-}
@@ -8,6 +9,8 @@
 -- | The methods of classes without specifications are lifted with the
 -- definitions of their instances, so wrong specifications are rejected (#2744).
 module T2744 where
+
+import T2744Lib
 
 class HasSize a where
   size :: a -> Int
@@ -32,3 +35,8 @@ instance Describe Bool
 {-@ eight :: {v:Int | v == describe True} @-}
 eight :: Int
 eight = 8
+
+-- A class without specifications defined in another module.
+{-@ wrongInt :: {v:Int | v == int True} @-}
+wrongInt :: Int
+wrongInt = 1

@@ -721,6 +721,30 @@ The `--typeclass` flag enables experimental support for typeclass
 declarations and instances. Class methods can be used in refinements, and
 LiquidHaskell should be able to elaborate the dictionaries they need.
 
+Every class defined in the module is lifted to the logic, whether or not its
+methods have specifications. The methods of its instances in the module are
+reflected, as well as the default methods of the class. Like with reflected
+functions, the functions that these methods use and that are not reflected are
+reflected opaquely (see [Opaque reflection](#opaque-reflection)). Classes
+defined in other modules are only lifted if the module that defines them is
+checked with `--typeclass`.
+
+If a method cannot be reflected, for instance because the termination check
+fails on a recursive instance, it can be defined with a function, which is then
+reflected opaquely:
+
+```haskell
+class Count a where
+  count :: a -> Int
+
+instance Count a => Count [a] where
+  count = countList
+
+countList :: Count a => [a] -> Int
+countList [] = 0
+countList (x:xs) = count x + countList xs
+```
+
 Termination checks for functions and methods that use methods is experimental.
 Sometimes using `--aux-inline` might help the termination checks.
 

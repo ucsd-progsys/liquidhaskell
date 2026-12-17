@@ -2792,6 +2792,7 @@ executable typeclass-neg
                     , T2799
                     , T2826
                     , T2744
+                    , T2744Lib
                     , T2833
 
     build-depends:    base
