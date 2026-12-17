@@ -82,6 +82,10 @@
   their dictionaries as arguments, so that reflected functions can call them
   [#2833](https://github.com/ucsd-progsys/liquidhaskell/issues/2833)
   [#2834](https://github.com/ucsd-progsys/liquidhaskell/pull/2834)
+- With `--typeclass`, fix a panic with `Not in scope` when a specification uses
+  a function or a method that is in scope through a module other than the one
+  that defines it, like a reexport or `Prelude`
+  [#2832](https://github.com/ucsd-progsys/liquidhaskell/issues/2832)
 
 ## 0.9.14.1.2 (2026-12-01)
 

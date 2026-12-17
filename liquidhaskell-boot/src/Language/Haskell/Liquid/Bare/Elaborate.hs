@@ -533,11 +533,11 @@ elaborateSpecType' collect partialTp coreToLogic simplify t =
 
 
 
-        dataCons <- dataConRdrNames e
+        globals <- globalRdrNames e
         let
           hsExpr =
             buildHsExpr
-              (fixExprToHsExpr (FixExprEnv (S.fromList origBinders) dataCons) e)
+              (fixExprToHsExpr (FixExprEnv (S.fromList origBinders) globals) e)
               querySpecType :: LHsExpr GhcPs
           exprWithTySigs = noLocA $ ExprWithTySig
             noAnn
@@ -669,26 +669,29 @@ renameBinderSort f = rename
 data FixExprEnv = FixExprEnv
   { fixBinders  :: S.HashSet F.Symbol
     -- ^ The binders of the specification, which are not data constructors
-  , fixDataCons :: M.HashMap F.Symbol RdrName
-    -- ^ The names of the data constructors used in the expression
+  , fixGlobals  :: M.HashMap F.Symbol RdrName
+    -- ^ The names of the data constructors and variables in scope that the
+    -- expression uses
   }
 
--- | The names of the data constructors in scope that an expression mentions.
+-- | The names of the data constructors and variables in scope that an
+-- expression mentions.
 --
--- Building the names from the symbols, like @GHC.Internal.Maybe.Just@, only
--- works if the module that defines a constructor is imported with that name.
--- Instead, we look the constructors up in the environment of the module and
--- give GHC their exact names (#2826).
-dataConRdrNames :: F.Expr -> TcRn (M.HashMap F.Symbol RdrName)
-dataConRdrNames e = do
+-- Building the names from the symbols, like @GHC.Internal.Maybe.Just@ or
+-- @GHC.Internal.Show.show@, only works if the module that defines them is
+-- imported with that name. Instead, we look them up in the environment of the
+-- module and give GHC their exact names (#2826, #2832).
+globalRdrNames :: F.Expr -> TcRn (M.HashMap F.Symbol RdrName)
+globalRdrNames e = do
   rdrEnv <- tcg_rdr_env <$> getGblEnv
   pure $ M.fromList
     [ (x, getRdrName n)
     | x <- S.toList (F.syms e)
     , let (_, s) = GM.splitModuleName x
     , Just (c, _) <- [F.unconsSym s]
-    , isUpper c
-    , gre <- lookupGRE rdrEnv (LookupOccName (mkDataOcc (F.symbolString s)) SameNameSpace)
+    , let occ | isUpper c = mkDataOcc (F.symbolString s)
+              | otherwise = mkVarOcc (F.symbolString s)
+    , gre <- lookupGRE rdrEnv (LookupOccName occ SameNameSpace)
     , let n = greName gre
     , F.symbol n == x
     ]
@@ -696,7 +699,7 @@ dataConRdrNames e = do
 -- | The name of a tuple constructor, like @GHC.Internal.Tuple.,@ for pairs.
 --
 -- Tuple constructors are built-in syntax, which is not in the environment of
--- the module, so they are not found by 'dataConRdrNames'.
+-- the module, so they are not found by 'globalRdrNames'.
 tupleDataConRdrName :: F.Symbol -> Maybe RdrName
 tupleDataConRdrName x
   | not (null commas), all (== ',') commas
@@ -715,7 +718,7 @@ fixExprToHsExpr env (F.EVar x)
   | x == F.symbol (show '[]) = nlHsVar (getRdrName nilDataCon)
   | x == F.symbol (show '(:)) = nlHsVar (getRdrName consDataCon)
   | Just n <- tupleDataConRdrName x = nlHsVar n
-  | Just n <- M.lookup x (fixDataCons env) = nlHsVar n
+  | Just n <- M.lookup x (fixGlobals env) = nlHsVar n
   | otherwise = GM.notracePpr "Var" $ nlHsVar (symbolToRdrName (fixBinders env) x)
 fixExprToHsExpr env (F.EApp e0 e1) =
   mkHsApp (fixExprToHsExpr env e0) (fixExprToHsExpr env e1)
