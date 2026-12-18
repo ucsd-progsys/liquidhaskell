@@ -37,6 +37,7 @@ import           Data.Hashable
 import qualified Language.Fixpoint.Misc                    as Misc
 import           Language.Fixpoint.SortCheck               (ElabM, checkSorted, checkSortedReftFull, checkSortFull)
 import qualified Language.Fixpoint.Types                   as F
+import qualified Language.Fixpoint.Solver.Lemmas           as FL
 import qualified Language.Fixpoint.Types.Config            as FC
 import qualified Language.Haskell.Liquid.GHC.Misc          as GM
 import           Language.Haskell.Liquid.GHC.Play          (getNonPositivesTyCon)
@@ -811,27 +812,37 @@ dropNArgs i t = fromRTypeRep $ trep {ty_binds = xs, ty_info = is, ty_args = ts, 
     trep = toRTypeRep t
 
 
-getRewriteErrors :: (Var, Located SpecType) -> [TError t]
-getRewriteErrors (rw, t)
-  | null $ refinementEQs t
-  = [ErrRewrite (GM.fSrcSpan t) $ text $
-                "Unable to use "
-                ++ show rw
-                ++ " as a rewrite because it does not prove an equality, or the equality it proves is trivial." ]
-  | otherwise
-  = refErrs ++
-      [ ErrRewrite (GM.fSrcSpan t) $
-        text $ "Could not generate any rewrites from equality. Likely causes: "
-        ++ "\n - There are free (uninstantiatable) variables on both sides of the "
-        ++ "equality\n - The rewrite would diverge"
-      | cannotInstantiate]
+getRewriteErrors :: F.TCEmb TyCon -> (Var, Located SpecType) -> [TError t]
+getRewriteErrors tce (rw, t) =
+  case refinementLemmas tce t of
+    Left e ->
+      [ rwErr $ "The lemma is not in a form that can be used as a rewrite: "
+                ++ L.intercalate "\n" [ render (F.errMsg e1) | e1 <- F.errs e ] ]
+    Right []
+      -> [ rwErr "It does not state a lemma." ]
+    Right lemmas
+      -> refErrs
+         ++ [ rwErr $ "The variable " ++ F.symbolString v ++ " cannot be instantiated: "
+                   ++ (if bare
+                       then "it only occurs as a component by itself, and those are not matched against."
+                       else "it does not occur in the lemma.")
+                   ++ " Every quantified variable must occur in a component that is not just a variable."
+            | (v, bare) <- uncoveredRewriteVars t ]
+         ++ [ rwErr $ "Could not generate any rewrites from equality. Likely cause: "
+                   ++ "the rewrite would diverge"
+            | cannotRewrite lemmas ]
     where
+        rwErr msg = ErrRewrite (GM.fSrcSpan t) $ text $
+          "Unable to use " ++ show rw ++ " as a rewrite. " ++ msg
         refErrs = map getInnerRefErr (filter (hasInnerRefinement . fst) (zip tyArgs syms))
-        allowedRWs = [ (lhs, rhs) | (lhs , rhs) <- refinementEQs t
-                 , canRewrite (S.fromList syms) lhs rhs ||
-                   canRewrite (S.fromList syms) rhs lhs
-                 ]
-        cannotInstantiate = null allowedRWs
+        -- only plain equalities can be discarded because they diverge
+        cannotRewrite lemmas =
+          let eqs = [ (FL.cmpExpr l, FL.cmpExpr r)
+                    | lem <- lemmas, null (FL.lemHyps lem), FL.AEq _ l r <- [FL.lemConcl lem] ]
+          in not (null eqs) && null
+               [ () | (lhs, rhs) <- eqs
+                    , canRewrite (S.fromList syms) lhs rhs ||
+                      canRewrite (S.fromList syms) rhs lhs ]
         tyArgs = ty_args  tRep
         syms   = ty_binds tRep
         tRep   = toRTypeRep $ val t
@@ -867,8 +878,9 @@ hasInnerRefinement (RRTy env _ _ ty) =
 hasInnerRefinement _ = False
 
 checkRewrites :: TargetSpec -> Diagnostics
-checkRewrites targetSpec = mkDiagnostics mempty (concatMap getRewriteErrors rwSigs)
+checkRewrites targetSpec = mkDiagnostics mempty (concatMap (getRewriteErrors tce) rwSigs)
   where
+    tce    = gsTcEmbeds (gsName targetSpec)
     rwSigs = filter ((`S.member` rws) . fst) sigs
     refl   = gsRefl targetSpec
     sig    = gsSig targetSpec

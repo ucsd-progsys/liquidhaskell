@@ -666,6 +666,8 @@ executable errors
                     , ReWrite6
                     , ReWrite7
                     , ReWrite8
+                    , ReWrite9
+                    , ReWrite10
                     , ShadowFieldInline
                     , ShadowFieldReflect
                     , ShadowMeasure
