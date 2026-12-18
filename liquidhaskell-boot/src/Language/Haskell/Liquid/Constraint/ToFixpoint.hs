@@ -172,8 +172,8 @@ makeRewriteOne tce (_, t)
 
     rewrites :: F.Expr -> F.Expr -> [F.AutoRewrite]
     rewrites lhs rhs =
-         (guard (canRewrite freeVars' lhs rhs) >> [F.AutoRewrite xs lhs rhs])
-      ++ (guard (canRewrite freeVars' rhs lhs) >> [F.AutoRewrite xs rhs lhs])
+         (guard (canRewrite freeVars' lhs rhs) >> [F.mkEqRewrite xs lhs rhs])
+      ++ (guard (canRewrite freeVars' rhs lhs) >> [F.mkEqRewrite xs rhs lhs])
 
     freeVars' = S.fromList (ty_binds tRep)
 
