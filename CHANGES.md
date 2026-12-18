@@ -2,6 +2,12 @@
 
 ## Next
 
+- Reject refinement holes `_` in the signatures of exported functions, as in
+  `{-@ g :: x:Int -> {v:Int | _} @-}`. The hole was inferred from the uses in
+  the module only. Without any, it was solved as `False`, and importing
+  modules could prove anything
+  [#2410](https://github.com/ucsd-progsys/liquidhaskell/issues/2410)
+  [#2829](https://github.com/ucsd-progsys/liquidhaskell/pull/2829)
 - Reject a data constructor that is refined both in a `data` declaration and
   with a signature. It used to get both types, which could contradict each
   other
@@ -72,6 +78,16 @@
   module, which made LH panic or fail to find the constructors
   [#2826](https://github.com/ucsd-progsys/liquidhaskell/issues/2826)
   [#2827](https://github.com/ucsd-progsys/liquidhaskell/pull/2827)
+- With `--typeclass`, opaque-reflect functions with class constraints with
+  their dictionaries as arguments, so that reflected functions can call them
+  [#2833](https://github.com/ucsd-progsys/liquidhaskell/issues/2833)
+  [#2834](https://github.com/ucsd-progsys/liquidhaskell/pull/2834)
+- With `--typeclass`, lift every class defined in the module to the logic,
+  not only the classes with a specification for some method, so that their
+  methods can be used in specifications. The default methods of these classes
+  are reflected too
+  [#2744](https://github.com/ucsd-progsys/liquidhaskell/issues/2744)
+  [#2831](https://github.com/ucsd-progsys/liquidhaskell/pull/2831)
 
 ## 0.9.14.1.2 (2026-12-01)
 

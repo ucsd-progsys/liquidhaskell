@@ -450,10 +450,18 @@ makeOpaqueReflMeasures env measEnv specs eqs =
       (Ms.mkMSpec' [smeas], (var, bmeas))
       where
         locSym = F.atLoc (loc specType) (reflectLHName thisModule $ makeGHCLHNameFromId var)
-        specType = varSpecType var
-        bareType = varBareType var
+        -- With --typeclass, the dictionaries are arguments of the function in
+        -- the logic, as in the strengthened signature of the variable.
+        specType = permitTypeclass <$> varSpecType var
+        bareType = permitTypeclass <$> varBareType var
         bmeas = M locSym bareType [] MsReflect []
         smeas = M locSym (val specType) [] MsReflect []
+    allowTC = typeclass (getConfig env)
+    permitTypeclass :: RType c tv r -> RType c tv r
+    permitTypeclass =
+      fromRTypeRep
+        . (\trep -> trep{ty_info = fmap (\i -> i{permitTC = Just allowTC}) (ty_info trep)})
+        . toRTypeRep
 
 getUnfoldingOfVar :: Ghc.Var -> Maybe Ghc.CoreExpr
 getUnfoldingOfVar = getExpr . Ghc.realUnfoldingInfo . Ghc.idInfo
