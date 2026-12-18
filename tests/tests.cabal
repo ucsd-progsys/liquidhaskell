@@ -892,6 +892,8 @@ executable reflect-pos
                     , ReflString0
                     , ReflString1
                     , T2405
+                    , T2480
+                    , T2480Lib
 
     build-depends:    base
                     , liquid-prelude
@@ -961,6 +963,9 @@ executable reflect-neg
                       DoubleLit
                     , ReflString0
                     , ReflString1
+                    , T2480
+                    , T2480Term
+                    , T2480Value
 
     build-depends:    base
                     , liquid-prelude

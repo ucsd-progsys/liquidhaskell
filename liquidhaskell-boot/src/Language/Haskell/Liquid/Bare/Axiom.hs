@@ -69,7 +69,118 @@ makeHaskellAxioms :: GhcSrc -> Bare.Env -> Bare.TycEnv -> LogicMap -> GhcSpecSig
 -----------------------------------------------------------------------------------------------
 makeHaskellAxioms src env tycEnv lmap spSig spec = do
   let refDefs = getReflectDefs src spSig spec env
-  return (makeAxiom env tycEnv lmap <$> refDefs)
+  return (concatMap (makeAxioms env tycEnv lmap) refDefs)
+
+-- | Makes the axiom of a reflected function, and the axioms of the local
+-- recursive functions that it defines (#2480).
+makeAxioms :: Bare.Env -> Bare.TycEnv -> LogicMap
+           -> (LocSymbol, Maybe SpecType, Ghc.Var, Ghc.CoreExpr)
+           -> [(Ghc.Var, LocSpecType, F.Equation)]
+makeAxioms env tycEnv lmap (x, mbT, v, def) =
+  makeAxiom env tycEnv lmap (x, mbT, v, def')
+  : [ makeAxiom env tycEnv lmap (F.symbol v' <$ x, Nothing, v', e) | (v', e) <- lifted ]
+  where
+    (def', lifted) = liftLocalRecs (Ghc.tcg_mod (Bare.reTcGblEnv env)) v def
+
+-- | Lambda lifts the local recursive functions in the definition of a
+-- reflected function, so they can be reflected as functions of their own.
+--
+-- A group @letrec g1 = e1; ...; gn = en in body@ becomes the new functions
+-- @f$g1, ..., f$gn@, which take as first arguments the type variables and the
+-- local variables that occur free in the group. Every occurrence of @gi@ is
+-- then replaced with @f$gi \@as ys@.
+--
+-- Groups that define values rather than functions, like @ones = 1 : ones@,
+-- are left in place, since their equations would not terminate. Reflection
+-- rejects them later.
+--
+-- Returns the new definition of the reflected function and the definitions
+-- of the lifted functions.
+liftLocalRecs
+  :: Ghc.Module -> Ghc.Var -> Ghc.CoreExpr
+  -> (Ghc.CoreExpr, [(Ghc.Var, Ghc.CoreExpr)])
+liftLocalRecs thisModule f e0 = (e', reverse lifted)
+  where
+    (e', (lifted, _)) = runState (go (Ghc.getOccString f) e0) ([], S.empty)
+
+    go p e = case e of
+      Ghc.Let (Ghc.Rec xes) body
+        | all (isFunction . snd) xes -> liftGroup p xes body
+        | otherwise ->
+            Ghc.Let . Ghc.Rec <$> mapM (traverse (go p)) xes <*> go p body
+      Ghc.Let (Ghc.NonRec x r) body ->
+        Ghc.Let . Ghc.NonRec x <$> go p r <*> go p body
+      Ghc.App a b -> Ghc.App <$> go p a <*> go p b
+      Ghc.Lam x b -> Ghc.Lam x <$> go p b
+      Ghc.Case s b t alts ->
+        Ghc.Case <$> go p s <*> pure b <*> pure t <*> mapM (goAlt p) alts
+      Ghc.Cast a c -> (`Ghc.Cast` c) <$> go p a
+      Ghc.Tick t a -> Ghc.Tick t <$> go p a
+      _ -> pure e
+
+    goAlt p (Ghc.Alt c bs r) = Ghc.Alt c bs <$> go p r
+
+    liftGroup p xes body = do
+      (done, used) <- get
+      let bs = map fst xes
+          rhss = map snd xes
+          -- The local variables that the group needs from its context. The
+          -- top-level binders of the module have external names, and are not
+          -- needed as arguments.
+          ys = filter (`notElem` bs) $
+                 Ghc.exprsSomeFreeVarsList isLocalVar rhss
+          as = Ghc.scopedSort $ L.nub $ filter Ghc.isTyVar $
+                 Ghc.exprsSomeFreeVarsList Ghc.isTyVar rhss
+                 ++ Ghc.tyCoVarsOfTypesList (map Ghc.varType (bs ++ ys))
+          (used', names) = L.mapAccumL (freshName p) used (map Ghc.getOccString bs)
+          bs' = [ mkLifted n b as ys | (n, b) <- zip names bs ]
+          call b' = Ghc.mkVarApps (Ghc.mkTyApps (Ghc.Var b') (Ghc.mkTyVarTys as)) ys
+          inScope = Ghc.extendSubstInScopeSet Ghc.emptySubst
+                      (Ghc.exprFreeVars (Ghc.Let (Ghc.Rec xes) body))
+          su = Ghc.extendIdSubstList (foldl Ghc.extendSubstInScope inScope bs')
+                 (zip bs (map call bs'))
+      put (done, used')
+      rhss' <- sequence
+        [ go n (Ghc.mkLams (as ++ tbs ++ ys) (Ghc.substExpr su r'))
+        | (n, r) <- zip names rhss
+        , let (tbs, r') = Ghc.collectTyBinders r
+        ]
+      (done', used'') <- get
+      put (reverse (zip bs' rhss') ++ done', used'')
+      go p (Ghc.substExpr su body)
+
+    -- The type variables that the local function quantifies, as in
+    -- @go :: forall a. [a] -> Int@, are moved in front of the new arguments,
+    -- so the lifted function has a prenex type like @forall a. Int -> [a] -> Int@.
+    mkLifted n b as ys =
+      let (tbs, t) = Ghc.splitForAllTyCoVars (Ghc.varType b)
+       in Ghc.mkExportedVanillaId
+            (Ghc.mkExternalName (liftedUnique b) thisModule (Ghc.mkVarOcc n) (Ghc.getSrcSpan b))
+            (Ghc.mkSpecForAllTys (as ++ tbs) $
+               foldr (Ghc.mkFunctionType Ghc.ManyTy . Ghc.varType) t ys)
+
+    -- The lifted function only lives in the logic. We give it the key of the
+    -- local binder with a tag of its own, so the two are not confused.
+    liftedUnique b = Ghc.mkUnique 'x' (Ghc.getKey (Ghc.varUnique b))
+
+    -- Two local functions of the same name get different lifted names.
+    freshName p used occ =
+      let n0 = p ++ "$" ++ occ
+          n = Mb.fromMaybe n0 $ L.find (not . (`S.member` used)) $
+                n0 : [ n0 ++ show i | i <- [(1::Int)..] ]
+       in (S.insert n used, n)
+
+    isLocalVar v =
+      Ghc.isId v && Ghc.isLocalId v && Ghc.isInternalName (Ghc.varName v)
+
+    -- A definition is a function if it takes some argument other than types
+    -- and dictionaries.
+    isFunction r =
+      any (\x -> Ghc.isId x && not (Ghc.isPredTy (Ghc.varType x)))
+          (fst (Ghc.collectBinders (dropTicks r)))
+
+    dropTicks (Ghc.Tick _ r) = dropTicks r
+    dropTicks r = r
 
 -----------------------------------------------------------------------------------------------
 --          Returns a list of elements, one per assume reflect                               --
