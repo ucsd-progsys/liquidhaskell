@@ -2768,9 +2768,11 @@ executable typeclass-pos
                     , T2744
                     , T2744Lib
                     , T2832
+                    , T2832Imported
                     , T2832LibA
                     , T2832LibB
                     , T2832Method
+                    , T2832NoTcLib
                     , T2832Qual
                     , T2833
 
@@ -2799,9 +2801,11 @@ executable typeclass-neg
                     , T2744
                     , T2744Lib
                     , T2832
+                    , T2832Imported
                     , T2832LibA
                     , T2832LibB
                     , T2832Method
+                    , T2832NoTcLib
                     , T2832Qual
                     , T2833
 
