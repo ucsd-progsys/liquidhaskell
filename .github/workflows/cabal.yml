@@ -44,18 +44,18 @@ jobs:
           rm -rf cvc5-Linux-x86_64-static
           cvc5 --version
 
+      - name: Setup GHC and cabal-install
+        uses: haskell-actions/setup@v2
+        with:
+          ghc-version: ${{ matrix.ghc }}
+          cabal-version: ${{ matrix.cabal }}
+
       - name: Configure cabal
         run: |
           cabal update
           cabal configure --enable-tests
           # should produce a plan.json file
           cabal build all --dry-run
-
-      - name: Setup GHC and cabal-install
-        uses: haskell-actions/setup@v2
-        with:
-          ghc-version: ${{ matrix.ghc }}
-          cabal-version: ${{ matrix.cabal }}
 
       - name: Cache ~/.cabal/packages, ~/.cabal/store and dist-newstyle
         uses: actions/cache@v3
