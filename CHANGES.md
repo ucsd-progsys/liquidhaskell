@@ -88,6 +88,12 @@
   are reflected too
   [#2744](https://github.com/ucsd-progsys/liquidhaskell/issues/2744)
   [#2831](https://github.com/ucsd-progsys/liquidhaskell/pull/2831)
+- With `--typeclass`, fix a panic with `Not in scope` when a specification uses
+  a function or a method that is in scope through a module other than the one
+  that defines it, like a reexport or `Prelude`. Also resolve class methods
+  that are imported with a qualifier or without their class
+  [#2832](https://github.com/ucsd-progsys/liquidhaskell/issues/2832)
+  [#2835](https://github.com/ucsd-progsys/liquidhaskell/pull/2835)
 
 ## 0.9.14.1.2 (2026-12-01)
 

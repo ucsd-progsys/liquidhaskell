@@ -2767,6 +2767,11 @@ executable typeclass-pos
                     , T2826
                     , T2744
                     , T2744Lib
+                    , T2832
+                    , T2832LibA
+                    , T2832LibB
+                    , T2832Method
+                    , T2832Qual
                     , T2833
 
     build-depends:    base
@@ -2793,6 +2798,11 @@ executable typeclass-neg
                     , T2826
                     , T2744
                     , T2744Lib
+                    , T2832
+                    , T2832LibA
+                    , T2832LibB
+                    , T2832Method
+                    , T2832Qual
                     , T2833
 
     build-depends:    base
