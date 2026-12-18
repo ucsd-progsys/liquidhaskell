@@ -268,6 +268,7 @@ import GHC.Core                       as Ghc
     , mkLams
     , mkLets
     , mkTyApps
+    , mkVarApps
     , mkTyArg
     , rhssOfAlts
     , rhssOfBind
@@ -346,6 +347,7 @@ import GHC.Core.Predicate             as Ghc
     ( getClassPredTys_maybe
     , getClassPredTys
     , isPredTy
+    , scopedSort
     , isSimplePredTy
     , isEqPred
     , isEqClassPred
@@ -419,6 +421,8 @@ import GHC.Core.Type                  as Ghc
     , isTyVar
     , isTyVarTy
     , pattern ManyTy
+    , mkFunctionType
+    , mkSpecForAllTys
     , mkTvSubstPrs
     , mkTyConApp
     , newTyConInstRhs
@@ -514,10 +518,11 @@ import GHC.Core.FVs                   as Ghc
     , exprFreeVarsList
     , orphNamesOfExprs
     , exprSomeFreeVarsList
+    , exprsSomeFreeVarsList
     )
 import GHC.Core.Opt.OccurAnal         as Ghc
     ( occurAnalysePgm )
-import GHC.Core.TyCo.FVs              as Ghc (tyCoVarsOfCo, tyCoVarsOfType)
+import GHC.Core.TyCo.FVs              as Ghc (tyCoVarsOfCo, tyCoVarsOfType, tyCoVarsOfTypesList)
 import GHC.Driver.Backend             as Ghc (backendName, interpreterBackend)
 import GHC.Driver.Backend.Internal    as Ghc (BackendName(NoBackend))
 import GHC.Driver.DynFlags            as Ghc
@@ -677,6 +682,7 @@ import GHC.Types.Id                   as Ghc
     , idInlinePragma
     , modifyIdInfo
     , mkExportedLocalId
+    , mkExportedVanillaId
     , mkUserLocalOrCoVar
     , realIdUnfolding
     , setIdInfo
@@ -705,6 +711,7 @@ import GHC.Types.Name                 as Ghc
     , isInternalName
     , isSystemName
     , isTupleTyConName
+    , mkExternalName
     , mkInternalName
     , mkSystemName
     , mkTcOcc

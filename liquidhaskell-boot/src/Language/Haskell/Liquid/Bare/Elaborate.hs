@@ -41,7 +41,6 @@ import           Control.Monad                  ( forM )
 import           Data.Char                      ( isUpper )
 import           GHC.Types.Name.Occurrence
 import           GHC.Types.Id                   ( mkLocalId )
-import           GHC.Core.Type                  ( mkSpecForAllTys )
 import           GHC.Tc.Utils.Env               ( tcExtendIdEnv )
 import qualified Liquid.GHC.API as Ghc
 import qualified Data.Maybe                    as Mb
