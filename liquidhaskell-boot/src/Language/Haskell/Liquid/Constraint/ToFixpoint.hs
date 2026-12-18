@@ -7,6 +7,8 @@ module Language.Haskell.Liquid.Constraint.ToFixpoint
   , fixConfig
   , refinementEQs
   , canRewrite
+  , refinementLemmas
+  , uncoveredRewriteVars
   ) where
 
 import           Prelude hiding (error)
@@ -15,6 +17,7 @@ import           Liquid.GHC.API (Var, Id, TyCon)
 import qualified Language.Fixpoint.Types.Config as FC
 import qualified Language.Fixpoint.Types        as F
 import           Language.Fixpoint.Solver.Rewrite (matchExpr)
+import qualified Language.Fixpoint.Solver.Lemmas as FL
 import           Language.Haskell.Liquid.Constraint.Types
 import qualified Language.Haskell.Liquid.Types.RefType as RT
 import           Language.Haskell.Liquid.Constraint.Qualifier
@@ -145,14 +148,47 @@ makeRewrites info sub = concatMap (makeRewriteOne tce) $ filter ((`S.member` rws
     globalRws = S.map val $ gsRewrites $ gsRefl spec
 
 
+-- | A rewrite from @from@ to @to@ is rejected if it would diverge, i.e. if
+-- @from@ matches @to@ but not the other way around.
 canRewrite :: S.HashSet F.Symbol -> F.Expr -> F.Expr -> Bool
-canRewrite freeVars' from to = noFreeSyms && doesNotDiverge
+canRewrite freeVars' from to = doesNotDiverge
   where
-    fromSyms           = S.intersection freeVars' (F.syms from)
-    toSyms             = S.intersection freeVars' (F.syms to)
-    noFreeSyms         = S.null $ S.difference toSyms fromSyms
     doesNotDiverge     = Mb.isNothing (matchExpr (S.toList freeVars') from to)
                       || Mb.isJust (matchExpr (S.toList freeVars') to from)
+
+-- | The lemmas stated by the result refinement of a rewrite signature.
+-- Fails if the refinement is not in the form of a lemma.
+refinementLemmas :: F.TCEmb TyCon -> LocSpecType -> Either F.Error [FL.Lemma]
+refinementLemmas tce t =
+  case stripRTypeBase (ty_res tRep) of
+    Just r  -> FL.lemmaFromExpr vars (F.reftPred (toReft r))
+    Nothing -> Right []
+  where
+    tRep = toRTypeRep $ val t
+    vars = [ (s, RT.rTypeSort tce arg) | (s, arg) <- instantiableBinders t ]
+
+-- | The quantified variables of a rewrite signature that matching needs to
+-- instantiate. Class dictionaries and proof arguments are left out.
+instantiableBinders :: LocSpecType -> [(F.Symbol, SpecType)]
+instantiableBinders t =
+  [ (sym, arg)
+  | (sym, arg) <- zip (ty_binds tRep) (ty_args tRep)
+  , not (isClassType arg || isUnitType arg)
+  ]
+  where
+    tRep = toRTypeRep $ val t
+    isUnitType (RApp c _ _ _) = Ghc.isTupleTyCon (rtc_tc c) && Ghc.tyConArity (rtc_tc c) == 0
+    isUnitType _              = False
+
+-- | Quantified variables that cannot be instantiated by matching the
+-- components of the lemma. See 'FL.uncoveredVars'.
+uncoveredRewriteVars :: LocSpecType -> [(F.Symbol, Bool)]
+uncoveredRewriteVars t =
+  FL.uncoveredVars (map fst (instantiableBinders t)) (argPreds ++ resPreds)
+  where
+    tRep     = toRTypeRep $ val t
+    argPreds = [ F.reftPred (toReft r) | arg <- ty_args tRep, Just r <- [stripRTypeBase arg] ]
+    resPreds = [ F.reftPred (toReft r) | Just r <- [stripRTypeBase (ty_res tRep)] ]
 
 refinementEQs :: LocSpecType -> [(F.Expr, F.Expr)]
 refinementEQs t =
@@ -165,15 +201,27 @@ refinementEQs t =
     tres = ty_res tRep
     tRep = toRTypeRep $ val t
 
+-- | Builds the autorewrites of a signature. Signatures that are not valid
+-- lemmas produce none; 'Language.Haskell.Liquid.Bare.Check.checkRewrites'
+-- reports them.
 makeRewriteOne :: F.TCEmb TyCon -> (Var, LocSpecType) -> [F.AutoRewrite]
-makeRewriteOne tce (_, t)
-  = [rw | (lhs, rhs) <- refinementEQs t , rw <- rewrites lhs rhs ]
+makeRewriteOne tce (_, t) =
+  case refinementLemmas tce t of
+    Left _       -> []
+    Right lemmas -> concatMap fromLemma lemmas
   where
+    fromLemma lem = case (FL.lemHyps lem, FL.lemConcl lem) of
+      ([], FL.AEq kind l r) -> rewrites (eqExpr kind) (FL.cmpExpr l) (FL.cmpExpr r)
+      (hyps, concl)         -> [F.AutoRewrite xs (map FL.bodyToExpr hyps) (FL.atomToExpr concl)]
 
-    rewrites :: F.Expr -> F.Expr -> [F.AutoRewrite]
-    rewrites lhs rhs =
-         (guard (canRewrite freeVars' lhs rhs) >> [F.mkEqRewrite xs lhs rhs])
-      ++ (guard (canRewrite freeVars' rhs lhs) >> [F.mkEqRewrite xs rhs lhs])
+    eqExpr FL.EqEq  = F.PAtom F.Eq
+    eqExpr FL.EqIff = F.PIff
+
+    -- both directions, since only the left-hand side is matched
+    rewrites :: (F.Expr -> F.Expr -> F.Expr) -> F.Expr -> F.Expr -> [F.AutoRewrite]
+    rewrites mk lhs rhs =
+         (guard (canRewrite freeVars' lhs rhs) >> [F.AutoRewrite xs [] (mk lhs rhs)])
+      ++ (guard (canRewrite freeVars' rhs lhs) >> [F.AutoRewrite xs [] (mk rhs lhs)])
 
     freeVars' = S.fromList (ty_binds tRep)
 

@@ -1,8 +1,8 @@
-{-@ LIQUID "--expect-error-containing=Unable to use ReWrite6.bad as a rewrite because it does not prove an equality" @-}
+{-@ LIQUID "--expect-error-containing=Unable to use ReWrite6.bad as a rewrite. It does not state a lemma" @-}
 module ReWrite6 where
 
--- Reject non equalities
+-- Reject signatures that state nothing
 {-@ rewrite bad @-}
-{-@ bad :: {1 < 2} @-}
+{-@ bad :: {true} @-}
 bad :: ()
 bad = ()
