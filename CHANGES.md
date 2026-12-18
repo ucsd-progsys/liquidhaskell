@@ -91,6 +91,7 @@
 - Fix sort errors in modules without `--typeclass` that import a module where
   a class is lifted
   [#2838](https://github.com/ucsd-progsys/liquidhaskell/issues/2838)
+  [#2839](https://github.com/ucsd-progsys/liquidhaskell/pull/2839)
 
 ## 0.9.14.1.2 (2026-12-01)
 
