@@ -2768,6 +2768,8 @@ executable typeclass-pos
                     , T2744
                     , T2744Lib
                     , T2833
+                    , T2838
+                    , T2838Lib
 
     build-depends:    base
                     , liquid-prelude
@@ -2794,6 +2796,8 @@ executable typeclass-neg
                     , T2744
                     , T2744Lib
                     , T2833
+                    , T2838
+                    , T2838Lib
 
     build-depends:    base
                     , liquid-prelude

@@ -403,8 +403,17 @@ makeConTypes' :: ModName -> Bare.Env -> (ModName, Ms.BareSpec)
              -> Bare.Lookup ([(ModName, TyConP, Maybe DataPropDecl)], [[Located DataConP]])
 makeConTypes' _myName env (name, spec) = makeConTypes'' env name spec dcs vdcs
   where
-    dcs  = Ms.dataDecls spec
+    dcs
+      | typeclass (getConfig env) = Ms.dataDecls spec
+      | otherwise = filter (not . isLiftedClass) (Ms.dataDecls spec)
     vdcs = Ms.dvariance spec
+
+    -- Without --typeclass, the classes lifted by the dependencies are not used,
+    -- and their methods would not have the sorts of the lifted class (#2838).
+    isLiftedClass d =
+      case Bare.lookupGhcTyConLHName (Bare.reTyLookupEnv env) (dataNameSymbol (tycName d)) of
+        Right tc -> Ghc.isClassTyCon tc
+        Left _ -> False
 
 -- Essentially transforms the data declarations into LH's enhanced types for type constructors and
 -- data constructors
