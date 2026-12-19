@@ -8,6 +8,7 @@
   they capture as arguments. Local recursive values, like `ones = 1 : ones`,
   are still rejected
   [#2480](https://github.com/ucsd-progsys/liquidhaskell/issues/2480)
+  [#2842](https://github.com/ucsd-progsys/liquidhaskell/pull/2842)
 - Refinement holes `_` in exported signatures, as in
   `{-@ g :: x:Int -> {v:Int | _} @-}`, are inferred from the implementation of
   the module like any other hole, and importing modules see `True` in their
