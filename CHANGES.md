@@ -2,10 +2,12 @@
 
 ## Next
 
-- Reject refinement holes `_` in the signatures of exported functions, as in
-  `{-@ g :: x:Int -> {v:Int | _} @-}`. The hole was inferred from the uses in
-  the module only. Without any, it was solved as `False`, and importing
-  modules could prove anything
+- Refinement holes `_` in exported signatures, as in
+  `{-@ g :: x:Int -> {v:Int | _} @-}`, are inferred from the implementation of
+  the module like any other hole, and importing modules see `True` in their
+  place. Before, the hole itself was exported, and importing modules could
+  solve it as `False`, which made all of their checks pass. This replaces the
+  error for such holes added in #2829
   [#2410](https://github.com/ucsd-progsys/liquidhaskell/issues/2410)
   [#2829](https://github.com/ucsd-progsys/liquidhaskell/pull/2829)
 - Reject a data constructor that is refined both in a `data` declaration and

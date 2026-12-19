@@ -613,8 +613,6 @@ executable errors
                     , BadSyn4
                     , CtorDataAndAssume
                     , CtorDataAndSig
-                    , ExportedPredicateHole
-                    , ExportedPredicateHoleAlias
                     , CyclicExprAlias0
                     , CyclicExprAlias1
                     , CyclicExprAlias2
@@ -1212,6 +1210,11 @@ executable unit-neg
                     , Exponential1NegTest
                     , Exponential2NegTest
                     , ExponentiationNegTest
+                    , ExportedHolesArg
+                    , ExportedHolesAssume
+                    , ExportedHolesImported
+                    , ExportedHolesLib
+                    , ExportedHolesUnrelated
                     , Fail1
                     , Fail
                     , FilterAbs
