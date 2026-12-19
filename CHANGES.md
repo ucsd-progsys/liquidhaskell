@@ -2,6 +2,13 @@
 
 ## Next
 
+- Allow reflecting functions with local recursive definitions, as in
+  `foldr f z = go where go [] = z; go (x:xs) = f x (go xs)`. The local
+  definitions are lifted to functions of their own, which take the variables
+  they capture as arguments. Local recursive values, like `ones = 1 : ones`,
+  are still rejected
+  [#2480](https://github.com/ucsd-progsys/liquidhaskell/issues/2480)
+  [#2842](https://github.com/ucsd-progsys/liquidhaskell/pull/2842)
 - Reject refinement holes `_` in the signatures of exported functions, as in
   `{-@ g :: x:Int -> {v:Int | _} @-}`. The hole was inferred from the uses in
   the module only. Without any, it was solved as `False`, and importing
