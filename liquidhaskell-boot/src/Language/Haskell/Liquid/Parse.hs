@@ -928,6 +928,9 @@ data BPspec
   | DSize   ([LocBareTypeParsed], LocSymbol)              -- ^ 'data size' annotations, generating fancy termination metric
   | BFix    ()                                            -- ^ fixity annotation
   | Define  (Located LHName, ([Symbol], ExprV LocSymbol)) -- ^ 'define' annotation for specifying logic aliases
+  | Codata      (Located LHName, [LocSymbol]) -- ^ 'codata' annotation; marks a Haskell type constructor as potentially infinite data
+  | Copredicate (Located LHName)              -- ^ 'copredicate' annotation; marks a function as a coinductive predicate
+  | Colemma     (Located LHName, Located BareTypeParsed) -- ^ 'colemma' annotation; marks a proof function and its asserted refinement signature for coinductive proofs
   deriving (Data)
 
 instance PPrint BPspec where
@@ -1042,6 +1045,16 @@ ppPspec k (AssmRel (lxl, lxr, tl, tr, q, p))
         <+> pprintTidy k (val lxl) <+> "::" <+> pprintTidy k (parsedToBareType <$> tl) <+> "~"
         <+> pprintTidy k (val lxr) <+> "::" <+> pprintTidy k (parsedToBareType <$> tr) <+> "|"
         <+> pprintTidy k (fmap val q) <+> "=>" <+> pprintTidy k (fmap val p)
+ppPspec k (Codata (lx, params))
+  = "codata" <+> PJ.hsep
+      (pprintTidy k (val lx) : map (pprintTidy k . val) params)
+
+ppPspec k (Copredicate lx)
+  = "copredicate" <+> pprintTidy k (val lx)
+
+ppPspec k (Colemma (lx, t))
+  = "colemma" <+> pprintTidy k (val lx)
+      <+> "::" <+> pprintTidy k (parsedToBareType <$> t)
 
 unLocMeasureV :: MeasureV LocSymbol LocBareTypeParsed v -> MeasureV Symbol LocBareType v
 unLocMeasureV = mapMeasureV val . mapMeasureTy (fmap parsedToBareType)
@@ -1094,13 +1107,18 @@ mkSpec xs = Measure.Spec
   { Measure.measures   = [m | Meas   m <- xs]
   , Measure.asmSigs    = [a | Assm   a <- xs]
   , Measure.asmReflectSigs = [(l, r) | AssmReflect (l, r) <- xs]
-  , Measure.sigs       = [a | Asrt   a <- xs]
-                      ++ [(y, t) | Asrts (ys, (t, _)) <- xs, y <- ys]
+  , Measure.sigs = [a | Asrt a <- xs]
+                 ++ [a | Colemma a <- xs]
+                 ++ [(y, t) | Asrts (ys, (t, _)) <- xs, y <- ys]
   , Measure.expSigs    = []
   , Measure.invariants = [(Nothing, t) | Invt   t <- xs]
   , Measure.ialiases   = [t | Using t <- xs]
   , Measure.dataDecls  = [d | DDecl  d <- xs] ++ [d | NTDecl d <- xs]
   , Measure.newtyDecls = [d | NTDecl d <- xs]
+  -- Preserve coinductive declarations for subsequent verification stages.
+  , Measure.codataTypes  = [d | Codata d <- xs]
+  , Measure.copredicates = [p | Copredicate p <- xs]
+  , Measure.colemmas     = [l | Colemma (l, _) <- xs]
   , Measure.aliases    = [a | Alias  a <- xs]
   , Measure.ealiases   = [e | EAlias e <- xs]
   , Measure.embeds     = tceFromList [(c, (s, a)) | Embed (c, s, a) <- xs]
@@ -1195,6 +1213,15 @@ specP
     <|> (reserved "automatic-instances" >> fmap Insts locBinderThisModuleLHNameP  )
     <|> (reserved "LIQUID"        >> fmap Pragma pragmaP   )
     <|> (reserved "liquid"        >> fmap Pragma pragmaP   )
+    <|> fallbackSpecP "codata"
+          (fmap Codata
+            ((,) <$> tyConThisModuleBindLHNameP <*> many locLowerIdP))
+
+    <|> fallbackSpecP "copredicate"
+          (fmap Copredicate locBinderLHNameP)
+
+    <|> fallbackSpecP "colemma"
+          (fmap Colemma tyBindLocalLHNameP)
     <|> {- DEFAULT -}                fmap Asrts  tyBindsP
     <?> "specP"
 
