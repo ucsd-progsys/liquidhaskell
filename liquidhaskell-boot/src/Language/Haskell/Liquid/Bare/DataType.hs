@@ -14,6 +14,7 @@ module Language.Haskell.Liquid.Bare.DataType
   , makeDataDecls
   , makeConTypes
   , makeConTypes''
+  , liftedClassOf
   , makeRecordSelectorSigs
   , meetDataConSpec
   -- , makeTyConEmbeds
@@ -405,15 +406,18 @@ makeConTypes' _myName env (name, spec) = makeConTypes'' env name spec dcs vdcs
   where
     dcs
       | typeclass (getConfig env) = Ms.dataDecls spec
-      | otherwise = filter (not . isLiftedClass) (Ms.dataDecls spec)
+      | otherwise = filter (Mb.isNothing . liftedClassOf env) (Ms.dataDecls spec)
     vdcs = Ms.dvariance spec
 
-    -- Without --typeclass, the classes lifted by the dependencies are not used,
-    -- and their methods would not have the sorts of the lifted class (#2838).
-    isLiftedClass d =
-      case Bare.lookupGhcTyConLHName (Bare.reTyLookupEnv env) (dataNameSymbol (tycName d)) of
-        Right tc -> Ghc.isClassTyCon tc
-        Left _ -> False
+-- | The class of a data declaration that lifts a class.
+--
+-- Without --typeclass, the classes lifted by the dependencies are not used,
+-- and their methods would not have the sorts of the lifted class (#2838).
+liftedClassOf :: Bare.Env -> DataDecl -> Maybe Ghc.Class
+liftedClassOf env d =
+  case Bare.lookupGhcTyConLHName (Bare.reTyLookupEnv env) (dataNameSymbol (tycName d)) of
+    Right tc -> Ghc.tyConClass_maybe tc
+    Left _ -> Nothing
 
 -- Essentially transforms the data declarations into LH's enhanced types for type constructors and
 -- data constructors

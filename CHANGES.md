@@ -89,7 +89,8 @@
   [#2744](https://github.com/ucsd-progsys/liquidhaskell/issues/2744)
   [#2831](https://github.com/ucsd-progsys/liquidhaskell/pull/2831)
 - Fix sort errors in modules without `--typeclass` that import a module where
-  a class is lifted
+  a class is lifted. The reflected functions of such a module can be used, and
+  the methods of the class are opaque, as in modules without `--typeclass`
   [#2838](https://github.com/ucsd-progsys/liquidhaskell/issues/2838)
   [#2839](https://github.com/ucsd-progsys/liquidhaskell/pull/2839)
 - With `--typeclass`, fix a panic with `Not in scope` when a specification uses

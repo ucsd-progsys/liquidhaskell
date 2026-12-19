@@ -2775,6 +2775,8 @@ executable typeclass-pos
                     , T2833
                     , T2838
                     , T2838Lib
+                    , T2838Reflect
+                    , T2838ReflectLib
 
     build-depends:    base
                     , liquid-prelude
@@ -2808,6 +2810,8 @@ executable typeclass-neg
                     , T2833
                     , T2838
                     , T2838Lib
+                    , T2838Reflect
+                    , T2838ReflectLib
 
     build-depends:    base
                     , liquid-prelude
