@@ -324,6 +324,13 @@ makeGhcSpec0 stratNames cfg ghcTyLookupEnv tcg instEnvs lenv localVars src lmap 
                         map (ealiases . snd) dependencySpecs ++
                         [expandedAliasesOf myRTE exprAliases $ ealiases mySpec1']
                     ]
+                -- Preserve coinduction declarations for downstream modules.
+                , codataTypes = mconcat $
+                    map Ms.codataTypes (map snd dependencySpecs) ++ [Ms.codataTypes bareSpec]
+                , copredicates = mconcat $
+                    map Ms.copredicates (map snd dependencySpecs) ++ [Ms.copredicates bareSpec]
+                , colemmas = mconcat $
+                    map Ms.colemmas (map snd dependencySpecs) ++ [Ms.colemmas bareSpec]
                 }
     })
   where

@@ -1406,7 +1406,8 @@ executable unit-pos-1
       buildable:      False
 
     other-modules:
-                      Malformed0
+                      CoinductionSyntax
+                    , Malformed0
                     , Map0
                     , Map2
                     , MapFusion
