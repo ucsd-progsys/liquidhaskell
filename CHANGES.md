@@ -10,6 +10,7 @@
   error for such holes added in #2829
   [#2410](https://github.com/ucsd-progsys/liquidhaskell/issues/2410)
   [#2829](https://github.com/ucsd-progsys/liquidhaskell/pull/2829)
+  [#2843](https://github.com/ucsd-progsys/liquidhaskell/pull/2843)
 - Reject a data constructor that is refined both in a `data` declaration and
   with a signature. It used to get both types, which could contradict each
   other
