@@ -2108,6 +2108,7 @@ executable unit-pos-5
                     , ReWrite8
                     , ReWrite9
                     , ReWrite
+                    , ReWriteSide1
                     , Risers
                     , Rta
                     , SafePartialFunctions
