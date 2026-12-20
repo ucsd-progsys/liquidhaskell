@@ -1962,6 +1962,7 @@ executable unit-pos-4
                     , Compare2
                     , CompareConstraints
                     , Compare
+                    , CompoundKindSubstitution
                     , Comprehension
                     , ComprehensionTerm
                     , ConstraintsAppend
