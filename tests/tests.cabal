@@ -894,6 +894,7 @@ executable reflect-pos
                     , T2405
                     , T2480
                     , T2480Lib
+                    , T2480Value
 
     build-depends:    base
                     , liquid-prelude

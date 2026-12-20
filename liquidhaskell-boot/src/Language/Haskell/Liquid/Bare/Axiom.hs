@@ -90,9 +90,9 @@ makeAxioms env tycEnv lmap (x, mbT, v, def) =
 -- local variables that occur free in the group. Every occurrence of @gi@ is
 -- then replaced with @f$gi \@as ys@.
 --
--- Groups that define values rather than functions, like @ones = 1 : ones@,
--- are left in place, since their equations would not terminate. Reflection
--- rejects them later.
+-- Groups that define values, like @ones = 1 : ones@, are lifted as well. As
+-- with top-level definitions, the termination check rejects them unless it
+-- is disabled.
 --
 -- Returns the new definition of the reflected function and the definitions
 -- of the lifted functions.
@@ -104,10 +104,7 @@ liftLocalRecs thisModule f e0 = (e', reverse lifted)
     (e', (lifted, _)) = runState (go (Ghc.getOccString f) e0) ([], S.empty)
 
     go p e = case e of
-      Ghc.Let (Ghc.Rec xes) body
-        | all (isFunction . snd) xes -> liftGroup p xes body
-        | otherwise ->
-            Ghc.Let . Ghc.Rec <$> mapM (traverse (go p)) xes <*> go p body
+      Ghc.Let (Ghc.Rec xes) body -> liftGroup p xes body
       Ghc.Let (Ghc.NonRec x r) body ->
         Ghc.Let . Ghc.NonRec x <$> go p r <*> go p body
       Ghc.App a b -> Ghc.App <$> go p a <*> go p b
@@ -172,15 +169,6 @@ liftLocalRecs thisModule f e0 = (e', reverse lifted)
 
     isLocalVar v =
       Ghc.isId v && Ghc.isLocalId v && Ghc.isInternalName (Ghc.varName v)
-
-    -- A definition is a function if it takes some argument other than types
-    -- and dictionaries.
-    isFunction r =
-      any (\x -> Ghc.isId x && not (Ghc.isPredTy (Ghc.varType x)))
-          (fst (Ghc.collectBinders (dropTicks r)))
-
-    dropTicks (Ghc.Tick _ r) = dropTicks r
-    dropTicks r = r
 
 -----------------------------------------------------------------------------------------------
 --          Returns a list of elements, one per assume reflect                               --

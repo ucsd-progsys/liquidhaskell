@@ -6,7 +6,8 @@
   `foldr f z = go where go [] = z; go (x:xs) = f x (go xs)`. The local
   definitions are lifted to functions of their own, which take the variables
   they capture as arguments. Local recursive values, like `ones = 1 : ones`,
-  are still rejected
+  are lifted too, and as at the top level they need the termination check to
+  be disabled
   [#2480](https://github.com/ucsd-progsys/liquidhaskell/issues/2480)
   [#2842](https://github.com/ucsd-progsys/liquidhaskell/pull/2842)
 - Refinement holes `_` in exported signatures, as in
