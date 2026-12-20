@@ -457,6 +457,80 @@ then to use it as infix in the refinements types you need to add the refinement 
     {-@ infixr 1 ==> @-}
     {-@ test :: g:(f ==> g) -> f x -> f y -> ()  @-} 
 
+## Holes
+
+A signature can leave parts out with a hole `_`. There are two kinds.
+
+A **type hole** stands for a Haskell type, which LiquidHaskell takes from the
+Haskell signature:
+
+```haskell
+{-@ plus1 :: x:_ -> {v:_ | v > x} @-}
+plus1 :: Int -> Int
+plus1 x = x + 1
+```
+
+A **refinement hole** stands for a predicate:
+
+```haskell
+{-@ five :: {v:Int | _} @-}
+five :: Int
+five = 5
+```
+
+A type hole also leaves the refinements of that type out, so `_` and
+`{v:_ | _}` mean the same. Even `{v:_ | true}` has holes inside it: for a
+list, it is `{v:[{x:_ | _}] | true}`, with a hole in the refinement of the
+elements.
+
+What happens to a hole depends on whether the module exports the name.
+
+### Names that are not exported
+
+The predicates for the holes are inferred from the code of the module, as for
+the types of local bindings. For example, this module verifies:
+
+```haskell
+module M (g) where
+
+{-@ five :: {v:Int | _} @-}
+five :: Int
+five = 5
+
+{-@ g :: {v:Int | v == 5} @-}
+g :: Int
+g = five
+```
+
+Inference only looks at how the name is used in the module. If a function is
+never called, a hole in its argument is solved as `false`, and its body is
+checked only for arguments that can't happen. For example, this verifies too:
+
+```haskell
+{-@ pos :: {v:Int | _} -> {v:Int | v > 0} @-}
+pos :: Int -> Int
+pos x = x
+```
+
+### Exported names
+
+Holes in the signatures of exported names are replaced with `true` before
+verification. The signature is checked as it is exported, and other modules see
+the same signature. If `five` were exported in the module above, `g` would be
+rejected, because `five` would only have the type `Int`.
+
+The inferred predicates are not exported because they depend on the code of
+the module. For an argument, they would also be wrong: the inferred predicate
+would only cover the arguments used in the module, while other modules could
+pass any argument.
+
+The same applies to `assume` signatures of names from other modules, as in
+`{-@ assume M.k :: {v:Int | _} @-}`. There is no code to infer the predicates
+from, so the holes are replaced with `true`.
+
+See [tests/neg/ExportedHolesLib.hs](https://github.com/ucsd-progsys/liquidhaskell/blob/develop/tests/neg/ExportedHolesLib.hs)
+and the tests that import it for examples.
+
 ## Failing Specifications
 
 The `fail b` declaration checks that the definition of `b` is unsafe. E.g., the following is SAFE.
