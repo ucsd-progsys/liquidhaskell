@@ -680,6 +680,45 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#holes" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Holes
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Holes">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#names-that-are-not-exported" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Names that are not exported
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#exported-names" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Exported names
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#failing-specifications" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -2421,6 +2460,45 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#holes" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Holes
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Holes">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#names-that-are-not-exported" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Names that are not exported
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#exported-names" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Exported names
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#failing-specifications" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -3272,6 +3350,58 @@ For example, if <code>(+++)</code> is defined as a measure or reflected function
 <pre><code>{-@ infixr 1 ==&gt; @-}
 {-@ test :: g:(f ==&gt; g) -&gt; f x -&gt; f y -&gt; ()  @-}
 </code></pre>
+<h2 id="holes">Holes<a class="headerlink" href="#holes" title="Permanent link">&para;</a></h2>
+<p>A signature can leave parts out with a hole <code>_</code>. There are two kinds.</p>
+<p>A <strong>type hole</strong> stands for a Haskell type, which LiquidHaskell takes from the
+Haskell signature:</p>
+<pre><code class="language-haskell">{-@ plus1 :: x:_ -&gt; {v:_ | v &gt; x} @-}
+plus1 :: Int -&gt; Int
+plus1 x = x + 1
+</code></pre>
+<p>A <strong>refinement hole</strong> stands for a predicate:</p>
+<pre><code class="language-haskell">{-@ five :: {v:Int | _} @-}
+five :: Int
+five = 5
+</code></pre>
+<p>A type hole also leaves the refinements of that type out, so <code>_</code> and
+<code>{v:_ | _}</code> mean the same. Even <code>{v:_ | true}</code> has holes inside it: for a
+list, it is <code>{v:[{x:_ | _}] | true}</code>, with a hole in the refinement of the
+elements.</p>
+<p>What happens to a hole depends on whether the module exports the name.</p>
+<h3 id="names-that-are-not-exported">Names that are not exported<a class="headerlink" href="#names-that-are-not-exported" title="Permanent link">&para;</a></h3>
+<p>The predicates for the holes are inferred from the code of the module, as for
+the types of local bindings. For example, this module verifies:</p>
+<pre><code class="language-haskell">module M (g) where
+
+{-@ five :: {v:Int | _} @-}
+five :: Int
+five = 5
+
+{-@ g :: {v:Int | v == 5} @-}
+g :: Int
+g = five
+</code></pre>
+<p>Inference only looks at how the name is used in the module. If a function is
+never called, a hole in its argument is solved as <code>false</code>, and its body is
+checked only for arguments that can't happen. For example, this verifies too:</p>
+<pre><code class="language-haskell">{-@ pos :: {v:Int | _} -&gt; {v:Int | v &gt; 0} @-}
+pos :: Int -&gt; Int
+pos x = x
+</code></pre>
+<h3 id="exported-names">Exported names<a class="headerlink" href="#exported-names" title="Permanent link">&para;</a></h3>
+<p>Holes in the signatures of exported names are replaced with <code>true</code> before
+verification. The signature is checked as it is exported, and other modules see
+the same signature. If <code>five</code> were exported in the module above, <code>g</code> would be
+rejected, because <code>five</code> would only have the type <code>Int</code>.</p>
+<p>The inferred predicates are not exported because they depend on the code of
+the module. For an argument, they would also be wrong: the inferred predicate
+would only cover the arguments used in the module, while other modules could
+pass any argument.</p>
+<p>The same applies to <code>assume</code> signatures of names from other modules, as in
+<code>{-@ assume M.k :: {v:Int | _} @-}</code>. There is no code to infer the predicates
+from, so the holes are replaced with <code>true</code>.</p>
+<p>See <a href="https://github.com/ucsd-progsys/liquidhaskell/blob/develop/tests/neg/ExportedHolesLib.hs">tests/neg/ExportedHolesLib.hs</a>
+and the tests that import it for examples.</p>
 <h2 id="failing-specifications">Failing Specifications<a class="headerlink" href="#failing-specifications" title="Permanent link">&para;</a></h2>
 <p>The <code>fail b</code> declaration checks that the definition of <code>b</code> is unsafe. E.g., the following is SAFE.</p>
 <pre><code class="language-haskell">{-@ fail unsafe @-}
