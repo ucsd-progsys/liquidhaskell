@@ -1315,6 +1315,7 @@ executable unit-neg
                     , ReWrite3
                     , ReWrite4
                     , ReWrite
+                    , ReWriteSide3
                     , RG
                     , Risers
                     , SafePartialFunctions
@@ -2112,6 +2113,8 @@ executable unit-pos-5
                     , ReWrite
                     , ReWriteSide1
                     , ReWriteSide2
+                    , ReWriteSide3
+                    , ReWriteSide4
                     , Risers
                     , Rta
                     , SafePartialFunctions
