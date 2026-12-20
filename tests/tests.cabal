@@ -1357,6 +1357,7 @@ executable unit-neg
                     , T2714
                     , T2807
                     , T2807_2
+                    , T2807_3
                     , T602
                     , T743
                     , T743_mini
@@ -1795,6 +1796,7 @@ executable unit-pos-3
                     , T2807
                     , T2807_2
                     , T2807NoPrelude
+                    , T2807_3
                     , T385
                     , T531
                     , T595a
