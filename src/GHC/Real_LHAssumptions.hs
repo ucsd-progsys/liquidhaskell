@@ -8,6 +8,8 @@ import GHC.Types_LHAssumptions()
 import GHC.Num_LHAssumptions()
 
 {-@
+embed Ratio * as real
+
 assume (^) :: (Num a, Integral b) => x:a -> y:{n:b | n >= 0} -> {z:a | (y == 0 => z == 1) && ((x == 0 && y /= 0) <=> z == 0)}
 
 assume fromIntegral    :: (Integral a, Num b) => x:a -> {v:b|v=x}
