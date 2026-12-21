@@ -668,6 +668,10 @@ executable errors
                     , ReWrite8
                     , ReWrite9
                     , ReWrite10
+                    , ReWrite11
+                    , ReWrite12
+                    , ReWrite13
+                    , ReWrite14
                     , ShadowFieldInline
                     , ShadowFieldReflect
                     , ShadowMeasure
@@ -2102,6 +2106,7 @@ executable unit-pos-5
                     , ResolvePred
                     , Rest
                     , ReWrite10
+                    , ReWrite11
                     , ReWrite2
                     , ReWrite3
                     , ReWrite4
