@@ -832,14 +832,19 @@ bops = List.foldl' (flip addOperator) initOpTable builtinOps
                  , FPrefix (Just 9) "~"   (Just $ const PNot)
                  ]
 
--- | Real division. An integer literal on either side is read as a real
---   literal, so @1 / 2@ means @1.0 / 2.0@ instead of being a sort error.
+-- | Real division. Integer literals in either operand are read as real
+--   literals, also inside @+@, @-@ and @*@ (and negation) there, so
+--   @1 / 2@ means @1.0 / 2.0@ and @(1 + 1) / 2@ means @(1.0 + 1.0) / 2.0@,
+--   instead of being sort errors. Anything else, like a variable or a
+--   function application, is left as it is.
 realDiv :: ExprL -> ExprL -> ExprL
 realDiv e1 e2 = EBin RDiv (realLit e1) (realLit e2)
   where
-    realLit (ECon (I n))        = ECon (R (fromInteger n))
-    realLit (ENeg (ECon (I n))) = ENeg (ECon (R (fromInteger n)))
-    realLit e                   = e
+    realLit (ECon (I n))             = ECon (R (fromInteger n))
+    realLit (ENeg e)                 = ENeg (realLit e)
+    realLit (EBin op a b)
+      | op `elem` [Plus, Minus, Times] = EBin op (realLit a) (realLit b)
+    realLit e                        = e
 
 -- | Parser for function applications.
 funAppP :: Parser ExprL
