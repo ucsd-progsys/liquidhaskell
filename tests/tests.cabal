@@ -2124,6 +2124,8 @@ executable unit-pos-5
                     , ReWriteSide4
                     , ReWriteSide5
                     , ReWriteSide6
+                    , ReWriteSide7
+                    , ReWriteSide8
                     , ReWriteSideTerm
                     , Risers
                     , Rta
