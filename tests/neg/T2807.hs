@@ -1,4 +1,4 @@
-{-@ LIQUID "--expect-any-error" @-}
+{-@ LIQUID "--expect-error-containing=Liquid Type Mismatch" @-}
 -- | `1 / 2 :: Rational` is not 0. This used to be SAFE with the
 --   `embed Ratio * as int` workaround, which truncated the division (#2807).
 module T2807 where
