@@ -1,6 +1,5 @@
--- Type holes are allowed in exported signatures: they get the Haskell type,
--- and no refinement is inferred for them. Only refinement holes are rejected,
--- as in errors/ExportedPredicateHole.
+-- Holes are allowed in exported signatures. Importing modules see True in
+-- their place, as tested in neg/ExportedHolesImported (#2410).
 module ExportedTypeHoles (g1, g2, g3) where
 
 {-@ g1 :: x:_ -> {v:_ | true} @-}

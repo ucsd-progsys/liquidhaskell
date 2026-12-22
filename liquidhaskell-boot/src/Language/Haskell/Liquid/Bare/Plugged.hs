@@ -65,8 +65,11 @@ makePluggedSig allowTC name embs tyi exports kx t
   | otherwise     = t
   where
     kxv           = Bare.plugSrc kx
-    mkPlug x      = plugHoles allowTC kx embs tyi  r τ t
+    mkPlug x
+      | keepHoles x name exports = plugged
+      | otherwise                = mapReft killHoles <$> plugged
       where
+        plugged   = plugHoles allowTC kx embs tyi r τ t
         τ         = Ghc.expandTypeSynonyms (Ghc.varType x)
         r         = maybeTrue x name exports
     -- x = case kx of { Bare.HsTV x -> x ; Bare.LqTV x -> x }
@@ -339,10 +342,23 @@ addRefs _ _ t  = t
 
 maybeTrue :: Ghc.NamedThing a => a -> ModName -> S.HashSet StableName -> SpecType -> RReft -> RReft
 maybeTrue x target exports t r
-  | not (isFunTy t) && (Ghc.isInternalName name || inTarget && notExported)
+  | not (isFunTy t) && keepHoles x target exports
   = r
   | otherwise
   = killHoles r
+
+-- | Whether the refinement holes in the signature of a name are kept, so their
+-- predicates are inferred from the implementation of the target module.
+--
+-- They are dropped for exported names: the signature is checked as it is
+-- exported, i.e. with @True@ in place of the holes. Otherwise, a hole in an
+-- argument could be inferred from the uses in the module only (or as @False@,
+-- if there are none), while importers could pass any argument (#2410).
+--
+-- They are dropped for names from other modules too, since there is no
+-- implementation here to infer the predicates from.
+keepHoles :: Ghc.NamedThing a => a -> ModName -> S.HashSet StableName -> Bool
+keepHoles x target exports = Ghc.isInternalName name || inTarget && notExported
   where
     inTarget    = Ghc.moduleName (Ghc.nameModule name) == getModName target
     name        = Ghc.getName x

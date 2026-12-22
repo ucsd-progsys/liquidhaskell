@@ -2,12 +2,23 @@
 
 ## Next
 
-- Reject refinement holes `_` in the signatures of exported functions, as in
-  `{-@ g :: x:Int -> {v:Int | _} @-}`. The hole was inferred from the uses in
-  the module only. Without any, it was solved as `False`, and importing
-  modules could prove anything
+- Allow reflecting functions with local recursive definitions, as in
+  `foldr f z = go where go [] = z; go (x:xs) = f x (go xs)`. The local
+  definitions are lifted to functions of their own, which take the variables
+  they capture as arguments. Local recursive values, like `ones = 1 : ones`,
+  are lifted too, and as at the top level they need the termination check to
+  be disabled
+  [#2480](https://github.com/ucsd-progsys/liquidhaskell/issues/2480)
+  [#2842](https://github.com/ucsd-progsys/liquidhaskell/pull/2842)
+- Refinement holes `_` in exported signatures, as in
+  `{-@ g :: x:Int -> {v:Int | _} @-}`, are inferred from the implementation of
+  the module like any other hole, and importing modules see `True` in their
+  place. Before, the hole itself was exported, and importing modules could
+  solve it as `False`, which made all of their checks pass. This replaces the
+  error for such holes added in #2829
   [#2410](https://github.com/ucsd-progsys/liquidhaskell/issues/2410)
   [#2829](https://github.com/ucsd-progsys/liquidhaskell/pull/2829)
+  [#2843](https://github.com/ucsd-progsys/liquidhaskell/pull/2843)
 - Reject a data constructor that is refined both in a `data` declaration and
   with a signature. It used to get both types, which could contradict each
   other
@@ -88,6 +99,17 @@
   are reflected too
   [#2744](https://github.com/ucsd-progsys/liquidhaskell/issues/2744)
   [#2831](https://github.com/ucsd-progsys/liquidhaskell/pull/2831)
+- Fix sort errors in modules without `--typeclass` that import a module where
+  a class is lifted. The reflected functions of such a module can be used, and
+  the methods of the class are opaque, as in modules without `--typeclass`
+  [#2838](https://github.com/ucsd-progsys/liquidhaskell/issues/2838)
+  [#2839](https://github.com/ucsd-progsys/liquidhaskell/pull/2839)
+- With `--typeclass`, fix a panic with `Not in scope` when a specification uses
+  a function or a method that is in scope through a module other than the one
+  that defines it, like a reexport or `Prelude`. Also resolve class methods
+  that are imported with a qualifier or without their class
+  [#2832](https://github.com/ucsd-progsys/liquidhaskell/issues/2832)
+  [#2835](https://github.com/ucsd-progsys/liquidhaskell/pull/2835)
 
 ## 0.9.14.1.2 (2026-12-01)
 

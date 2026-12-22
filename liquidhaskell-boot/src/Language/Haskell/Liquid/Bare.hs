@@ -32,6 +32,7 @@ import           Language.Fixpoint.Utils.Files              as Files
 import           Language.Fixpoint.Misc                     as Misc
 import           Language.Fixpoint.Types                    hiding (dcFields, DataDecl, Error, panic)
 import qualified Language.Fixpoint.Types                    as F
+import qualified Language.Fixpoint.Types.Visitor            as F (mapExprOnExpr)
 import qualified Language.Haskell.Liquid.Misc               as Misc -- (nubHashOn)
 import qualified Language.Haskell.Liquid.GHC.Misc           as GM
 import qualified Liquid.GHC.API            as Ghc
@@ -65,7 +66,7 @@ import qualified Language.Haskell.Liquid.Bare.Typeclass     as Bare
 import qualified Language.Haskell.Liquid.Transforms.CoreToLogic as CoreToLogic
 import           Language.Haskell.Liquid.UX.Config
 import Data.Hashable (Hashable)
-import Data.Bifunctor (bimap, first)
+import Data.Bifunctor (bimap, first, second)
 import Data.Function (on)
 import qualified Data.IORef as IORef
 import qualified GHC.Tc.Utils.TcType as TcType
@@ -238,15 +239,18 @@ makeGhcSpec0 stratNames cfg ghcTyLookupEnv tcg instEnvs lenv localVars src lmap 
   -- NB: we first compute a measure environment w/o the opaque reflections, so that we can bootstrap
   -- the signature `sig`. Then we'll add the opaque reflections before we compute `sData` and al.
   let (dg1, measEnv0) = withDiagnostics $ makeMeasEnv      env tycEnv sigEnv       specs depMeasures
-  let (dg2, (specInstances, sig)) = withDiagnostics $ makeSpecSig stratNames cfg name mySpec iSpecs2 env sigEnv tycEnv measEnv0 (_giCbs src)
+  let (dg2, (specInstances, sig0)) = withDiagnostics $ makeSpecSig stratNames cfg name mySpec iSpecs2 env sigEnv tycEnv measEnv0 (_giCbs src)
+  let sig = eraseDictsSig classSyms (M.elems iSpecs2) sig0
   elaboratedSig <-
     if allowTC then Bare.makeClassAuxTypes (elaborateSpecType logicFunctions coreToLg simplifier) methodSpecSpans datacons instMethods
                               >>= elaborateSig logicFunctions sig
                else pure sig
   checkedSig <- if checkRefinements cfg then addRefinementChecks elaboratedSig else pure elaboratedSig
-  let (dg3, refl)    = withDiagnostics $ makeSpecRefl src specs env name checkedSig tycEnv
+  let (dg3, refl0)   = withDiagnostics $ makeSpecRefl src specs env name checkedSig tycEnv
+  let refl           = refl0 { gsImpAxioms = eraseDictsEquation classSyms <$> gsImpAxioms refl0 }
   let eqs            = gsHAxioms refl
-  let (dg4, measEnv) = withDiagnostics $ addOpaqueReflMeas cfg tycEnv env mySpec measEnv0 specs eqs
+  let specsOpaque    = M.adjust (addOpaqueMethods liftedClasses (gsImpAxioms refl)) name specs
+  let (dg4, measEnv) = withDiagnostics $ addOpaqueReflMeas cfg tycEnv env mySpec measEnv0 specsOpaque eqs
   let qual = makeSpecQual cfg env globalRdrEnv tycEnv measEnv rtEnv mySpec iSpecs2
   let (dg5, spcVars) = withDiagnostics $ makeSpecVars cfg src mySpec env measEnv
   let (dg6, spcTerm) = withDiagnostics $ makeSpecTerm cfg     mySpec lenv env
@@ -267,7 +271,7 @@ makeGhcSpec0 stratNames cfg ghcTyLookupEnv tcg instEnvs lenv localVars src lmap 
 
   pure (diags, SP
     { _gsConfig = cfg
-    , _gsImps   = makeImports mspecs
+    , _gsImps   = second (eraseClassSorts classSyms) <$> makeImports mspecs
     , _gsSig    = addReflSigs env name rtEnv measEnv refl checkedSig
     , _gsRefl   = refl
     , _gsData   = sData
@@ -421,6 +425,8 @@ makeGhcSpec0 stratNames cfg ghcTyLookupEnv tcg instEnvs lenv localVars src lmap 
     -- Environment for alias lookup and expansion.
     rtEnv    = Bare.makeRTEnv lenv name mySpec1' dependencySpecs
     mspecs   = (name, mySpec0) : dependencySpecs
+    liftedClasses = depLiftedClasses cfg env dependencySpecs
+    classSyms = S.fromList (F.symbol . Ghc.classTyCon <$> liftedClasses)
     -- mySpec0 adds typeclass methods to the bare spec.
     (mySpec0, instMethods)  = if allowTC
                               then Bare.compileClasses src env (name, bareSpec) dependencySpecs
@@ -509,6 +515,81 @@ collectAllDataCons cbs =
 
         gos acc = foldr ($) acc . map (flip go)
 
+
+-- | Without @--typeclass@, the classes lifted by the dependencies are not used
+-- (#2838). The reflected functions of the dependencies are imported with the
+-- dictionaries erased, and the methods of these classes are opaque, as when
+-- the dependencies are not checked with @--typeclass@ either.
+depLiftedClasses :: Config -> Bare.Env -> [(ModName, Ms.BareSpec)] -> [Ghc.Class]
+depLiftedClasses cfg env specs
+  | typeclass cfg = []
+  | otherwise =
+      [ c | (_, spec) <- specs, d <- Ms.dataDecls spec, Just c <- [Bare.liftedClassOf env d] ]
+
+-- | Whether a sort is a lifted class, given the symbols of the classes.
+isClassSort :: S.HashSet F.Symbol -> F.Sort -> Bool
+isClassSort cs s = case F.unFApp s of
+  F.FTC c : _ -> F.symbol c `S.member` cs
+  _ -> False
+
+-- | Drops the arguments of a function sort that are lifted classes.
+eraseClassSorts :: S.HashSet F.Symbol -> F.Sort -> F.Sort
+eraseClassSorts cs
+  | S.null cs = id
+  | otherwise = go
+  where
+    go (F.FAbs i s) = F.FAbs i (go s)
+    go (F.FFunc a r)
+      | isClassSort cs a = go r
+      | otherwise = F.FFunc a (go r)
+    go s = s
+
+-- | Drops the arguments that are dictionaries: the given variables and the
+-- dictionaries of instances.
+eraseDictArgs :: S.HashSet F.Symbol -> F.Expr -> F.Expr
+eraseDictArgs ds = F.mapExprOnExpr go
+  where
+    go (F.EApp f a) | isDict a = go f
+    go e = e
+    isDict a = case fst (F.splitEAppThroughECst a) of
+      F.EVar x -> x `S.member` ds || GM.isDictionary x
+      _ -> False
+
+eraseDictsEquation :: S.HashSet F.Symbol -> F.Equation -> F.Equation
+eraseDictsEquation cs eq
+  | S.null cs = eq
+  | otherwise = eq { F.eqArgs = xts, F.eqBody = eraseDictArgs ds (F.eqBody eq) }
+  where
+    (dts, xts) = L.partition (isClassSort cs . snd) (F.eqArgs eq)
+    ds = S.fromList (fst <$> dts)
+
+-- | Erases the dictionaries in the refinements of the assumed signatures, which
+-- include the signatures of the imported reflected functions. The dictionaries
+-- of a reflected function are the arguments of its equation that are classes.
+eraseDictsSig :: S.HashSet F.Symbol -> [Ms.BareSpec] -> GhcSpecSig -> GhcSpecSig
+eraseDictsSig cs specs sig
+  | S.null cs = sig
+  | otherwise = sig { gsAsmSigs = [ (v, eraseDictsType v <$> t) | (v, t) <- gsAsmSigs sig ] }
+  where
+    eqDicts = M.fromList
+      [ (F.eqName eq, S.fromList [ x | (x, s) <- F.eqArgs eq, isClassSort cs s ])
+      | spec <- specs, eq <- Ms.axeqs spec
+      ]
+    eraseDictsType v =
+      mapExprReft (\_ -> eraseDictArgs (M.lookupDefault mempty (F.symbol v) eqDicts))
+
+-- | Requests opaque reflections for the methods of the given classes that
+-- appear in the given equations.
+addOpaqueMethods :: [Ghc.Class] -> [F.Equation] -> Ms.BareSpec -> Ms.BareSpec
+addOpaqueMethods cls eqs spec
+  | null cls = spec
+  | otherwise = spec { opaqueReflects = opaqueReflects spec <> S.fromList methods }
+  where
+    used = S.unions (F.exprSymbolsSet . F.eqBody <$> eqs)
+    methods =
+      [ makeGHCLHNameLocatedFromId m
+      | c <- cls, m <- Ghc.classMethods c, F.symbol m `S.member` used
+      ]
 
 makeImports :: [(ModName, Ms.BareSpec)] -> [(F.Symbol, F.Sort)]
 makeImports specs = concatMap (expSigs . snd) specs'

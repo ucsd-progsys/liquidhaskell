@@ -613,8 +613,6 @@ executable errors
                     , BadSyn4
                     , CtorDataAndAssume
                     , CtorDataAndSig
-                    , ExportedPredicateHole
-                    , ExportedPredicateHoleAlias
                     , CyclicExprAlias0
                     , CyclicExprAlias1
                     , CyclicExprAlias2
@@ -894,6 +892,9 @@ executable reflect-pos
                     , ReflString0
                     , ReflString1
                     , T2405
+                    , T2480
+                    , T2480Lib
+                    , T2480Value
 
     build-depends:    base
                     , liquid-prelude
@@ -963,6 +964,9 @@ executable reflect-neg
                       DoubleLit
                     , ReflString0
                     , ReflString1
+                    , T2480
+                    , T2480Term
+                    , T2480Value
 
     build-depends:    base
                     , liquid-prelude
@@ -1212,6 +1216,11 @@ executable unit-neg
                     , Exponential1NegTest
                     , Exponential2NegTest
                     , ExponentiationNegTest
+                    , ExportedHolesArg
+                    , ExportedHolesAssume
+                    , ExportedHolesImported
+                    , ExportedHolesLib
+                    , ExportedHolesUnrelated
                     , Fail1
                     , Fail
                     , FilterAbs
@@ -1953,6 +1962,7 @@ executable unit-pos-4
                     , Compare2
                     , CompareConstraints
                     , Compare
+                    , CompoundKindSubstitution
                     , Comprehension
                     , ComprehensionTerm
                     , ConstraintsAppend
@@ -2767,7 +2777,16 @@ executable typeclass-pos
                     , T2826
                     , T2744
                     , T2744Lib
+                    , T2832
+                    , T2832LibA
+                    , T2832LibB
+                    , T2832Method
+                    , T2832Qual
                     , T2833
+                    , T2838
+                    , T2838Lib
+                    , T2838Reflect
+                    , T2838ReflectLib
 
     build-depends:    base
                     , liquid-prelude
@@ -2793,7 +2812,16 @@ executable typeclass-neg
                     , T2826
                     , T2744
                     , T2744Lib
+                    , T2832
+                    , T2832LibA
+                    , T2832LibB
+                    , T2832Method
+                    , T2832Qual
                     , T2833
+                    , T2838
+                    , T2838Lib
+                    , T2838Reflect
+                    , T2838ReflectLib
 
     build-depends:    base
                     , liquid-prelude
