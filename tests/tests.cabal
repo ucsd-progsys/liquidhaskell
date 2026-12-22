@@ -706,6 +706,8 @@ executable errors
                     , StratRecOccNotSmall
                     , StratRecOccNotSmallData
                     , StratCtorDataAndSig
+                    , IllSortedQualifier
+                    , IllSortedQualifierMeasure
 
     build-depends:    base
                     , liquid-prelude
@@ -1853,6 +1855,7 @@ executable unit-pos-3
                     , WBL0
                     , WBL
                     , WhyLH
+                    , WellSortedQualifiers
                     , Words1
                     , Words
                     , Wrap0

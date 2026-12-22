@@ -31,6 +31,7 @@ import           Data.Maybe
 import           Data.Function                             (on)
 import           Text.PrettyPrint.HughesPJ                 hiding ((<>))
 import qualified Data.List                                 as L
+import           System.FilePath                           (dropExtension)
 import qualified Data.HashMap.Strict                       as M
 import qualified Data.HashSet                              as S
 import           Data.Hashable
@@ -267,7 +268,7 @@ checkTargetSpec specs src env cbs tsp
                      -- <> foldMap checkMismatch sigs
                      <> foldMap checkMismatch (L.filter (\(v,_) -> not (GM.isSCSel v || GM.isMethod v)) sigs)
                      <> checkDuplicate                                            (gsTySigs     (gsSig tsp))
-                     -- TODO-REBARE ++ checkQualifiers env                                       (gsQualifiers (gsQual sp))
+                     <> runReader (checkQualifiers src env (gsQualifiers (gsQual tsp))) ef
                      <> checkDuplicate                                            (gsAsmSigs    (gsSig tsp))
                      <> checkDupIntersect                                         (gsTySigs (gsSig tsp)) (gsAsmSigs (gsSig tsp))
                      <> checkRTAliases "Type Alias" env myTAliases
@@ -504,6 +505,35 @@ checkBind bsc s emb tcEnv env (v, t) =
   where
     msg                      = ErrTySpec (GM.fSrcSpan t) (Just s) (pprint v) (val t)
 
+
+-- | Check that the qualifiers declared in the target module with @qualif@
+-- annotations are well sorted. Liquid Fixpoint ignores ill-sorted
+-- qualifiers, which would make the annotation silently useless.
+--
+-- Qualifiers from dependencies were checked when the dependencies were
+-- verified.
+--
+-- Qualifiers with sort variables in their parameters, like
+-- @qualif CmpZ(v:a) { v < 0 }@, are not checked: Liquid Fixpoint instantiates
+-- the variables when using the qualifier, and the body only needs to be well
+-- sorted for some instantiation.
+checkQualifiers :: TargetSrc -> F.SEnv F.SortedReft -> [F.Qualifier] -> ElabM Diagnostics
+checkQualifiers src env qs = do
+  errs <- mapM checkQualifier (filter (\q -> inTarget q && monomorphic q) qs)
+  pure $ mkDiagnostics mempty (catMaybes errs)
+  where
+    inTarget q = dropExtension (F.sourceName (F.qPos q)) == dropExtension (giTarget src)
+    monomorphic q = not (any (hasSortVar . F.qpSort) (F.qParams q))
+    -- Qualifier parameters have their sort variables as 'F.FVar', see 'F.mkQual'.
+    hasSortVar (F.FVar _)      = True
+    hasSortVar (F.FObj _)      = True
+    hasSortVar (F.FAbs _ _)    = True
+    hasSortVar (F.FFunc s1 s2) = hasSortVar s1 || hasSortVar s2
+    hasSortVar (F.FApp s1 s2)  = hasSortVar s1 || hasSortVar s2
+    hasSortVar _               = False
+    checkQualifier q = fmap (mkError q) <$> checkSorted (F.SS (F.qPos q) (F.qPos q)) (env' q) (F.qBody q)
+    env' q = F.sr_sort <$> L.foldl' (\e p -> F.insertSEnv (F.qpSym p) (F.trueSortedReft (F.qpSort p)) e) env (F.qParams q)
+    mkError q = ErrBadQual (GM.sourcePosSrcSpan $ F.qPos q) (pprint $ F.qName q)
 
 checkTerminationExpr :: (Eq v, PPrint v)
                      => F.TCEmb TyCon

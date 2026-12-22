@@ -910,7 +910,7 @@ ppError' _ dCtx (ErrDataConMismatch _ d dcs rdcs)
 ppError' _ dCtx (ErrBadQual _ n d)
   = text "Illegal qualifier specification for" <+> ppTicks n
         $+$ dCtx
-        $+$ pprint d
+        $+$ nest 4 (pprint d)
 
 ppError' _ dCtx (ErrTermSpec _ v msg e t s)
   = text "Illegal termination specification for" <+> ppTicks v
