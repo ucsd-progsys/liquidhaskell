@@ -77,8 +77,36 @@ compileClasses src env (name, spec) rest =
   -- have specifications. The methods without a specification get their Haskell
   -- types (#2744).
   liftedClasses =
-    M.unionWith (++) refinedMethods (M.fromList [ (cls, []) | cls <- localClasses ])
+    M.unionWith (++) refinedMethods
+      (M.fromList [ (cls, []) | cls <- localClasses ++ importedClasses ])
   localClasses = Mb.mapMaybe Ghc.tyConClass_maybe (_gsTcs src)
+
+  -- Imported classes are lifted when the specifications of the module use one
+  -- of their methods, unless a dependency lifted them already. Embedded classes
+  -- are interpreted by the SMT solver instead (#2832).
+  importedClasses = L.nub
+    [ cls
+    | x <- S.toList specSymbols
+    , let (_, s) = GM.splitModuleName x
+    , gre <- Ghc.lookupGRE rdrEnv
+               (Ghc.LookupOccName (Ghc.mkVarOcc (F.symbolString s)) Ghc.SameNameSpace)
+    , let n = Ghc.greName gre
+    , F.symbol n == x
+    , Just (Ghc.AnId v) <- [Bare.lookupGhcTyThingFromName (Bare.reTyLookupEnv env) n]
+    , Just cls <- [Ghc.isClassOpId_maybe v]
+    , not (GM.isEmbeddedDictType (Ghc.mkTyConApp (Ghc.classTyCon cls) []))
+    , cls `notElem` localClasses
+    , cls `notElem` dependencyClasses
+    ]
+  rdrEnv = Ghc.tcg_rdr_env (Bare.reTcGblEnv env)
+  specSymbols = S.fromList
+    [ y
+    | (_, t) <- sigs spec ++ asmSigs spec
+    , r <- foldr (:) [] (val t)
+    , y <- S.toList (F.syms r)
+    ]
+  dependencyClasses =
+    concatMap (Mb.mapMaybe resolveClassMaybe . dataDecls . snd) rest
       -- class methods
   (refinedMethods, sigsNew) = foldr grabClassSig (mempty, mempty) (sigs spec)
   grabClassSig

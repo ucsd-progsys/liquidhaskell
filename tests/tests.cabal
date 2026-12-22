@@ -2778,10 +2778,17 @@ executable typeclass-pos
                     , T2744
                     , T2744Lib
                     , T2832
+                    , T2832Imported
                     , T2832LibA
                     , T2832LibB
                     , T2832Method
+                    , T2832NoTcLib
                     , T2832Qual
+                    , T2832Reexport
+                    , T2832ReexportA
+                    , T2832ReexportB
+                    , T2832ReexportC
+                    , T2832Reflected
                     , T2833
                     , T2838
                     , T2838Lib
@@ -2813,10 +2820,17 @@ executable typeclass-neg
                     , T2744
                     , T2744Lib
                     , T2832
+                    , T2832Imported
                     , T2832LibA
                     , T2832LibB
                     , T2832Method
+                    , T2832NoTcLib
                     , T2832Qual
+                    , T2832Reexport
+                    , T2832ReexportA
+                    , T2832ReexportB
+                    , T2832ReexportC
+                    , T2832Reflected
                     , T2833
                     , T2838
                     , T2838Lib
