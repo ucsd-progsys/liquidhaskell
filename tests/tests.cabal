@@ -613,8 +613,6 @@ executable errors
                     , BadSyn4
                     , CtorDataAndAssume
                     , CtorDataAndSig
-                    , ExportedPredicateHole
-                    , ExportedPredicateHoleAlias
                     , CyclicExprAlias0
                     , CyclicExprAlias1
                     , CyclicExprAlias2
@@ -894,6 +892,9 @@ executable reflect-pos
                     , ReflString0
                     , ReflString1
                     , T2405
+                    , T2480
+                    , T2480Lib
+                    , T2480Value
 
     build-depends:    base
                     , liquid-prelude
@@ -963,6 +964,9 @@ executable reflect-neg
                       DoubleLit
                     , ReflString0
                     , ReflString1
+                    , T2480
+                    , T2480Term
+                    , T2480Value
 
     build-depends:    base
                     , liquid-prelude
@@ -1212,6 +1216,11 @@ executable unit-neg
                     , Exponential1NegTest
                     , Exponential2NegTest
                     , ExponentiationNegTest
+                    , ExportedHolesArg
+                    , ExportedHolesAssume
+                    , ExportedHolesImported
+                    , ExportedHolesLib
+                    , ExportedHolesUnrelated
                     , Fail1
                     , Fail
                     , FilterAbs
@@ -1346,6 +1355,7 @@ executable unit-neg
                     , T1907
                     , T2512
                     , T2714
+                    , T2807
                     , T602
                     , T743
                     , T743_mini
@@ -1782,6 +1792,7 @@ executable unit-pos-3
                     , T2619
                     , T2714
                     , T2736
+                    , T2807
                     , T385
                     , T531
                     , T595a
@@ -1954,6 +1965,7 @@ executable unit-pos-4
                     , Compare2
                     , CompareConstraints
                     , Compare
+                    , CompoundKindSubstitution
                     , Comprehension
                     , ComprehensionTerm
                     , ConstraintsAppend
@@ -2769,11 +2781,22 @@ executable typeclass-pos
                     , T2744
                     , T2744Lib
                     , T2832
+                    , T2832Imported
                     , T2832LibA
                     , T2832LibB
                     , T2832Method
+                    , T2832NoTcLib
                     , T2832Qual
+                    , T2832Reexport
+                    , T2832ReexportA
+                    , T2832ReexportB
+                    , T2832ReexportC
+                    , T2832Reflected
                     , T2833
+                    , T2838
+                    , T2838Lib
+                    , T2838Reflect
+                    , T2838ReflectLib
 
     build-depends:    base
                     , liquid-prelude
@@ -2800,11 +2823,22 @@ executable typeclass-neg
                     , T2744
                     , T2744Lib
                     , T2832
+                    , T2832Imported
                     , T2832LibA
                     , T2832LibB
                     , T2832Method
+                    , T2832NoTcLib
                     , T2832Qual
+                    , T2832Reexport
+                    , T2832ReexportA
+                    , T2832ReexportB
+                    , T2832ReexportC
+                    , T2832Reflected
                     , T2833
+                    , T2838
+                    , T2838Lib
+                    , T2838Reflect
+                    , T2838ReflectLib
 
     build-depends:    base
                     , liquid-prelude

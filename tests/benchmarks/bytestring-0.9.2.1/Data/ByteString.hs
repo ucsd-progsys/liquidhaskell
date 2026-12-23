@@ -2307,10 +2307,6 @@ findFromEndUntil f ps@(PS x s l) =
 {-@ qualif UnpackFoldrINLINED(v:List a, n:int, acc:List a) { len v = n + 1 + (len acc) }
   @-}
 
--- // for ByteString.inits
-{-@ qualif BLenGt(v:[ByteString], n:int) { (bLength v) > n }
-  @-}
-
 -- // for ByteString.concat
 {-@ qualif BLens(v:[ByteString]) { 0 <= bLengths v }
   @-}
