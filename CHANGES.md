@@ -2,6 +2,11 @@
 
 ## Next
 
+- Fix a panic with `--typeclass` when a signature mentions a poly-kinded type
+  constructor, like a class `C a` with a method on `Proxy a` under `PolyKinds`.
+  The kind arguments were passed to GHC as visible arguments when elaborating
+  the signature
+  [#2443](https://github.com/ucsd-progsys/liquidhaskell/issues/2443)
 - Allow reflecting functions with local recursive definitions, as in
   `foldr f z = go where go [] = z; go (x:xs) = f x (go xs)`. The local
   definitions are lifted to functions of their own, which take the variables
