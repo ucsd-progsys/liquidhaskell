@@ -110,6 +110,11 @@
   that are imported with a qualifier or without their class
   [#2832](https://github.com/ucsd-progsys/liquidhaskell/issues/2832)
   [#2835](https://github.com/ucsd-progsys/liquidhaskell/pull/2835)
+- With `--typeclass`, lift the imported classes whose methods are used in the
+  specifications of the module, so that methods like `show` or `mappend` can be
+  used in specifications
+  [#2832](https://github.com/ucsd-progsys/liquidhaskell/issues/2832)
+  [#2844](https://github.com/ucsd-progsys/liquidhaskell/pull/2844)
 
 ## 0.9.14.1.2 (2026-12-01)
 
