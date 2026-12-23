@@ -7,6 +7,7 @@
   The kind arguments were passed to GHC as visible arguments when elaborating
   the signature
   [#2443](https://github.com/ucsd-progsys/liquidhaskell/issues/2443)
+  [#2855](https://github.com/ucsd-progsys/liquidhaskell/pull/2855)
 - Allow reflecting functions with local recursive definitions, as in
   `foldr f z = go where go [] = z; go (x:xs) = f x (go xs)`. The local
   definitions are lifted to functions of their own, which take the variables
