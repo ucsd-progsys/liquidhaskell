@@ -1706,6 +1706,7 @@ executable unit-pos-3
                     , StringOps
                     , Strings
                     , StructRec
+                    , SubstRAllP
                     , Sum
                     , T1013A
                     , T1013

@@ -9,6 +9,7 @@ import qualified Language.Fixpoint.Misc as M
 import           Language.Haskell.Liquid.Constraint.Types
 import           Language.Haskell.Liquid.Types.Types
 import           Language.Haskell.Liquid.Types.RType
+import           Language.Haskell.Liquid.Types.RTypeOp (rTypeReft)
 
 import           Data.Maybe
 import           Data.Tuple
@@ -18,7 +19,7 @@ import qualified Data.HashSet        as S
 
 getCaseRewrites :: CGEnv -> SpecType -> LocalRewrites
 getCaseRewrites γ spec =
-    let Reft (_, refinement) = ur_reft $ rt_reft spec
+    let Reft (_, refinement) = rTypeReft spec
         -- Names of constustors both type constructors and data constructors
         ctors   = toSet $ seBinds  $ constEnv γ
         -- All the global names (top level functions, types, etc...)
@@ -32,7 +33,7 @@ getCaseRewrites γ spec =
 -- | The rewrite @x := e@ for a let binding @x@ whose type says @v = e@.
 getLetRewrites :: Symbol -> SpecType -> LocalRewrites
 getLetRewrites x spec =
-    let Reft (v, refinement) = ur_reft $ rt_reft spec
+    let Reft (v, refinement) = rTypeReft spec
     in unloop
        [ (x, e)
        | (e1, e2) <- getEqualities refinement
