@@ -34,18 +34,37 @@ upPos n = upPos (n + 1)
 ```
 
 - `codata T` targets a Haskell datatype (`TyCon`). In v1, its fields must be first-order algebraic: higher-order/negative fields such as `Input -> Stream` are excluded. A base constructor is not required; a codata type may still have one.
-- `copredicate P` targets a reflected function returning `Bool`/`Prop` over codata. It marks a greatest-fixed-point (`ν`) property, such as stream bisimulation or an infinite-trace invariant. It is not a measure. The annotation is explicit: a function can accept codata and still be an ordinary terminating function, as with `take :: Nat -> Stream a -> [a]`, which terminates on `Nat`.
-- `colemma thm` targets a proof function returning `Proof` (`()`), with a postcondition asserting a copredicate. Recursive proof calls are interpreted through finite-prefix induction rather than ordinary structural induction on codata.
+- `copredicate P` targets a reflected function returning `Bool`/`Prop` with at least one argument of a declared codata type. It may take multiple codata arguments and additional ordinary first-order parameters. For example, `streamEq :: Stream a -> Stream a -> Bool` expresses stream bisimulation, while `allAtLeast :: Int -> Stream Int -> Bool` expresses a parameterized stream property. It marks a greatest-fixed-point (`ν`) property, such as stream bisimulation or an infinite-trace invariant. It is not a measure. The annotation is explicit: a function can accept codata and still be an ordinary terminating function, as with `take :: Nat -> Stream a -> [a]`, which terminates on `Nat`.
+- `colemma thm` targets a proof function returning `Proof` (`()`), whose postcondition contains at least one copredicate application. The postcondition may be a Boolean formula combining copredicate applications with ordinary refinement predicates, provided every copredicate occurrence is positive and continuous. Recursive proof calls are interpreted through finite-prefix induction rather than ordinary structural induction on codata.
 
-Copredicate self-occurrences must be **positive** (monotone). Positivity is determined compositionally through the predicate expression:
+Colemma argument refinement types remain ordinary LH preconditions. They are not subject to the positivity and continuity restrictions on colemma postconditions, and are not transformed into prefix predicates. They may use already-declared copredicates as assumptions, subject to ordinary LH refinement well-formedness and totality requirements.
+
+## Positivity and continuity
+
+Copredicate self-occurrences must be **positive** (monotone) and **continuous**. The same requirements apply to copredicate occurrences in colemma postconditions. Positivity and continuity are distinct requirements: positivity establishes monotonicity, while continuity is additionally needed for the finite-prefix characterization.
+
+Positivity is determined compositionally through the predicate expression:
 
 - Positive contexts preserve polarity.
 - Negation reverses polarity.
 - Implication antecedents reverse polarity; consequents preserve it.
 - Nested contexts compose these polarity changes. Double negation therefore preserves positivity.
+- Conjunctions and disjunctions preserve polarity.
+- An implication with an ordinary antecedent containing no copredicate occurrence and a copredicate in its consequent is permitted.
+- Copredicate occurrences in implication antecedents are negative and are rejected.
 - Unsupported or opaque contexts must not be assumed positive.
 
-Productivity checking applies to codata producers; copredicate checking concerns monotonicity, independently of constructor guardedness or runtime termination.
+Continuity must also be checked compositionally:
+
+- Finite conjunctions and disjunctions preserve continuity.
+- Implications with ordinary, copredicate-free antecedents preserve continuity when the copredicate occurrences in the consequent are continuous.
+- Universal quantification over a domain independent of the prefix depth preserves continuity, provided occurrences remain positive.
+- Existential quantification is permitted when its range is known to be finite or bounded. Unbounded existential quantification over recursive copredicate occurrences is excluded because different witnesses may satisfy successive finite approximations without any single witness satisfying the greatest-fixed-point property.
+- Other quantified or opaque contexts are permitted only when their continuity can be established. Unsupported contexts must not be assumed continuous.
+
+For colemma postconditions, the prefix transformation preserves the surrounding Boolean formula and replaces each eligible copredicate application with its corresponding prefix predicate at the same depth.
+
+Productivity checking applies to codata producers; copredicate checking concerns monotonicity and continuity, independently of constructor guardedness or runtime termination.
 
 ## **Codata representation**
 
@@ -75,7 +94,7 @@ This must **not** disable termination checking for an entire function. Recursive
 
 A definition with both guarded and unguarded recursive paths must not be accepted merely because one branch is productive:
 
-```
+```haskell
 badMixed :: Bool -> Stream Int
 badMixed True  = SCons 1 (badMixed True)
 badMixed False = badMixed False
@@ -108,12 +127,20 @@ A function may consume codata while producing codata. Its recursive calls must b
 
 The proposed proof mechanism reduces coinduction to ordinary induction on a finite depth `k`:
 
-1. For each copredicate `P`, LiquidHaskell synthesizes an indexed prefix predicate `P_prefix s k` with termination metric `[k]`.
-2. The prefix predicate is trivially true at `k = 0`; larger depths inspect one codata layer and recurse with a smaller `k`.
-3. A `colemma` is desugared into an inductive helper proving `P_prefix s k` for every `k`.
-4. The result is lifted to `P s` through the prefix bridge (Axiom D):
+1. For each copredicate `P`, LiquidHaskell synthesizes an indexed prefix predicate `P_prefix args k`. It retains all original arguments, including ordinary parameters and all codata arguments, and adds a natural-number depth parameter `k`. A single depth is shared across all codata arguments.
+2. The prefix predicate is trivially true at `k = 0`; larger depths inspect the relevant outer codata layer(s) and recurse with a smaller `k`.
+3. A `colemma` is desugared into an inductive helper proving the prefix-transformed postcondition for every `k`. Each copredicate application is replaced by its corresponding prefix predicate at the same depth, while the surrounding Boolean formula is retained.
+4. The result is lifted to the original postcondition through the generalized prefix bridge (Axiom D).
 
-   `((forall k : Nat. P_prefix s k)) => P s`
+For a single copredicate application, the bridge is:
+
+`((forall k : Nat. P_prefix args k)) => P args`
+
+For a colemma postcondition `C`, let `C_prefix k` denote the formula obtained by replacing each eligible copredicate application in `C` with its corresponding prefix predicate at depth `k`. The generalized bridge is:
+
+`((forall k : Nat. C_prefix k)) => C`
+
+This generalization is valid only for postconditions whose copredicate occurrences satisfy the positivity and continuity requirements above. It does not apply to arbitrary Boolean formulas.
 
 This is the proposed route from finite observations to a coinductive property. For example, `upPos` should let users prove positivity of `up n` without manually defining indexed predicates or writing the bridge proof. Existing `TruePositives.hs` contains manual prefix proofs that illustrate this desugaring.
 
@@ -161,12 +188,12 @@ The initial proposal keeps the coinductive proof principle in the LiquidHaskell 
 
 Diagnostics should identify the failed verification obligation rather than assign a single checking mode to an entire function.
 
-| Diagnostic           | Report when                                                                                                                       |
-| -------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
+| Diagnostic           | Report when |
+| -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | `Termination Error`  | An unguarded recursive call fails ordinary well-founded termination checking. This also applies to reflected consumers of codata. |
-| `Productivity Error` | A codata producer cannot establish constructor progress along potentially infinite recursive paths.                               |
-| `Copredicate Error`  | A recursive occurrence is non-positive, preventing establishment of monotonicity.                                                 |
-| `Colemma Error`      | A colemma has an invalid target or its finite-prefix proof obligation cannot be established.                                      |
+| `Productivity Error` | A codata producer cannot establish constructor progress along potentially infinite recursive paths. |
+| `Copredicate Error`  | A recursive occurrence is non-positive or non-continuous, preventing establishment of monotonicity or the finite-prefix characterization. |
+| `Colemma Error`      | A colemma has an invalid target, its postcondition violates positivity or continuity requirements, or its finite-prefix proof obligation cannot be established. |
 
 These categories represent distinct obligations; they are not mutually exclusive at function level:
 
@@ -174,9 +201,7 @@ These categories represent distinct obligations; they are not mutually exclusive
 - **Mixed definitions:** A function may produce multiple diagnostic categories at different call sites. An unguarded recursive call that fails its termination obligation must not be accepted merely because another branch contains guarded recursion. Conversely, a valid termination metric for unguarded calls does not establish productivity of the definition.
 - **Termination vs. productivity:** A productive generator does not imply that consumers of its output terminate. Conversely, finite unguarded recursion may precede a guarded recursive call. An unguarded recursive path in a producer that can repeat indefinitely without exposing a constructor is a productivity failure. A termination failure should also be reported when the same call independently violates an ordinary well-founded termination obligation.
 - **Strict fields:** Recursive calls in strict codata fields do not count as guarded calls because evaluating the field may require evaluating the recursive call before exposing the constructor.
-- **Copredicate monotonicity:** This concerns logical positivity, independently of runtime termination or constructor guardedness. Positivity must be checked compositionally, including nested contexts. Unsupported or opaque contexts must not be assumed positive.
-- **Colemma validity:** Invalid targets and failed finite-prefix proof obligations are separate failure causes. Report which obligation failed. A colemma annotation does not waive termination, productivity, or copredicate obligations.
+- **Copredicate monotonicity and continuity:** These concern logical positivity and continuity of recursive copredicate occurrences, independently of runtime termination or constructor guardedness. Both must be checked compositionally, including nested contexts. Unsupported or opaque contexts must not be assumed positive or continuous.
+- **Colemma validity:** Invalid targets, postconditions with non-positive or non-continuous copredicate occurrences, and failed finite-prefix proof obligations are separate failure causes. Report which obligation failed. A colemma annotation does not waive termination, productivity, or copredicate obligations. Argument refinement types remain ordinary LH preconditions and are checked under the usual LH rules; they are not prefix-transformed.
 - **Diagnostic multiplicity:** Multiple obligations may fail within one function, and each should be reported. Avoid duplicate diagnostics for the same underlying failure; suppress cascading errors caused solely by an already-rejected obligation.
 - **Diagnostic provenance:** Failures originating in generated prefix helpers should be associated with the originating colemma and its postcondition. Where available, diagnostics should also identify the failed proposition in the original copredicate. Generated expressions may be shown as supplementary debugging context, but diagnostics should not require translating every generated expression back into a user-written subterm.
-
-

@@ -31,12 +31,16 @@ smap f (SCons x xs) = SCons (f x) (smap f xs)
 compose :: (b -> c) -> (a -> b) -> a -> c
 compose f g x = f (g x)
 
+
 --------------------------------------------------------------------------------
 -- Coinductive stream equality
 --------------------------------------------------------------------------------
 
 -- Greatest-fixed-point equality over streams.
 -- Recursive occurrence is positive, under conjunction.
+--
+-- This copredicate has two codata arguments, demonstrating that
+-- copredicates are not restricted to a single codata argument.
 
 {-@ copredicate streamEq @-}
 streamEq :: Eq a => Stream a -> Stream a -> Bool
@@ -140,9 +144,9 @@ mapFusion' _ _ xs = falseStream xs
 --------------------------------------------------------------------------------
 
 {-@ colemma unequalHeads
-:: xs:Stream Int
--> {streamEq (SCons 0 xs) (SCons 1 xs)}
-@-}
+    :: xs:Stream Int
+    -> {streamEq (SCons 0 xs) (SCons 1 xs)}
+  @-}
 unequalHeads :: Stream Int -> Proof
 unequalHeads _ = ()
 
@@ -275,7 +279,7 @@ data StreamWithEmpty a
 
 {-@ reflect slength @-}
 slength :: StreamWithEmpty a -> Int
-slength SEmpty       = 0
+slength SEmpty        = 0
 slength (SConsE _ xs) = 1 + slength xs
 
 {-@ reflect ones @-}
@@ -308,13 +312,14 @@ fivesUp n
   | n `mod` 5 == 0 = SCons n (fivesUp (n + 1))
   | otherwise      = fivesUp (n + 1)
 
+
 --------------------------------------------------------------------------------
 -- 11. Minimal end-to-end coinductive proof (upPos)
 --
 -- EXPECTED:
--- up : ACCEPT (PRODUCTIVE CORECURSION).
--- allPos : ACCEPT (POSITIVE COPREDICATE).
--- upPos : ACCEPT (COINDUCTIVE PROOF).
+--   up     : ACCEPT (PRODUCTIVE CORECURSION).
+--   allPos : ACCEPT (POSITIVE COPREDICATE).
+--   upPos  : ACCEPT (COINDUCTIVE PROOF).
 --
 -- This is a minimal example exercising all three proposed annotations.
 -- up is constructor-guarded, allPos has a positive recursive occurrence,
@@ -385,9 +390,9 @@ takeS n (SCons x xs) = x : takeS (n - 1) xs
 -- 14. Compositional positivity in copredicates
 --
 -- EXPECTED:
--- doubleNeg          : ACCEPT (POSITIVE RECURSIVE OCCURRENCE).
--- implicationPositive: ACCEPT (POSITIVE RECURSIVE OCCURRENCE).
--- implicationNegative: REJECT (NON-MONOTONE COPREDICATE).
+--   doubleNeg           : ACCEPT (POSITIVE RECURSIVE OCCURRENCE).
+--   implicationPositive : ACCEPT (POSITIVE RECURSIVE OCCURRENCE).
+--   implicationNegative : REJECT (NON-MONOTONE COPREDICATE).
 --
 -- Double negation preserves positive polarity.
 --
@@ -422,16 +427,17 @@ implicationPositive (SCons x xs) =
 
 {-@ copredicate implicationNegative @-}
 implicationNegative :: Stream Int -> Bool
-implicationNegative (SCons x xs) = not (implicationNegative xs) || (x > 0)
+implicationNegative (SCons x xs) =
+    not (implicationNegative xs) || (x > 0)
 
 
 --------------------------------------------------------------------------------
 -- 15. Selective unfolding of corecursive generators
 --
 -- EXPECTED:
--- onesS     : ACCEPT (PRODUCTIVE CORECURSION).
--- onesHead  : ACCEPT (ONE-LAYER SELECTOR OBSERVATION).
--- onesTail  : ACCEPT (ONE-LAYER SELECTOR OBSERVATION).
+--   onesS     : ACCEPT (PRODUCTIVE CORECURSION).
+--   onesHead  : ACCEPT (ONE-LAYER SELECTOR OBSERVATION).
+--   onesTail  : ACCEPT (ONE-LAYER SELECTOR OBSERVATION).
 --
 -- Unrestricted unfolding of the recursive generator equation must not
 -- be exposed to PLE.
@@ -455,6 +461,258 @@ onesHead = ()
 {-@ onesTail :: {stailS onesS == onesS} @-}
 onesTail :: Proof
 onesTail = ()
+
+
+--------------------------------------------------------------------------------
+-- 16. Parameterized copredicate and multiple codata arguments
+--
+-- EXPECTED:
+--   streamEq    : ACCEPT (TWO CODATA ARGUMENTS).
+--   allAtLeast  : ACCEPT (ORDINARY PARAMETER + CODATA ARGUMENT).
+--
+-- streamEq above already demonstrates a copredicate with two codata
+-- arguments.
+--
+-- allAtLeast demonstrates that a copredicate may also accept ordinary
+-- first-order parameters. Its generated prefix predicate must retain
+-- the lower-bound argument and add the depth parameter.
+--------------------------------------------------------------------------------
+
+{-@ copredicate allAtLeast @-}
+allAtLeast :: Int -> Stream Int -> Bool
+allAtLeast lower (SCons x xs) =
+    x >= lower && allAtLeast lower xs
+
+
+--------------------------------------------------------------------------------
+-- 17. Conjunction of copredicates in a colemma conclusion
+--
+-- EXPECTED: ACCEPT (POSITIVE CONTINUOUS CONJUNCTION).
+--
+-- A colemma conclusion may combine multiple copredicate applications
+-- using conjunction.
+--
+-- Each copredicate occurrence is positive and continuous. The
+-- prefix transformation must preserve the conjunction and replace
+-- both copredicate applications with their corresponding prefix
+-- predicates at the same depth k.
+--
+-- allAtLeast also exercises preservation of an ordinary copredicate
+-- parameter during prefix generation.
+--------------------------------------------------------------------------------
+
+{-@ colemma upPosAndAtLeast
+    :: n:{Int | n > 0}
+    -> {allPos (up n) && allAtLeast 1 (up n)}
+  @-}
+upPosAndAtLeast :: Int -> Proof
+upPosAndAtLeast n = upPosAndAtLeast (n + 1)
+
+
+--------------------------------------------------------------------------------
+-- 18. Disjunction of copredicates in a colemma conclusion
+--
+-- EXPECTED: ACCEPT (POSITIVE CONTINUOUS DISJUNCTION).
+--
+-- Finite disjunctions of positive continuous copredicate applications
+-- are permitted.
+--
+-- The finite-prefix bridge must preserve the disjunction:
+--   forall k. P_prefix xs k || Q_prefix ys k
+--   implies P xs || Q ys.
+--
+-- The finite number of alternatives is important for continuity.
+--------------------------------------------------------------------------------
+
+{-@ colemma upPosOrAtLeast
+    :: n:{Int | n > 0}
+    -> {allPos (up n) || allAtLeast 2 (up n)}
+  @-}
+upPosOrAtLeast :: Int -> Proof
+upPosOrAtLeast n = upPosOrAtLeast (n + 1)
+
+
+--------------------------------------------------------------------------------
+-- 19. Implication with an ordinary antecedent in a colemma conclusion
+--
+-- EXPECTED: ACCEPT (POSITIVE COPREDICATE OCCURRENCE).
+--
+-- An implication with an ordinary antecedent is permitted when
+-- copredicate occurrences appear only in the consequent.
+--
+-- The expression below represents:
+--   n > 0 ==> allPos (up n)
+--
+-- Its Boolean encoding is:
+--   n <= 0 || allPos (up n)
+--
+-- The ordinary antecedent contains no copredicate occurrence, so
+-- the occurrence in the consequent remains positive.
+--------------------------------------------------------------------------------
+
+{-@ colemma conditionalUpPos
+    :: n:Int
+    -> {n <= 0 || allPos (up n)}
+  @-}
+conditionalUpPos :: Int -> Proof
+conditionalUpPos n = conditionalUpPos (n + 1)
+
+
+--------------------------------------------------------------------------------
+-- 20. Negative copredicate occurrences in colemma conclusions
+--
+-- EXPECTED:
+--   badImplicationConclusion : REJECT (NEGATIVE COPREDICATE OCCURRENCE).
+--   badNegatedConclusion     : REJECT (NEGATIVE COPREDICATE OCCURRENCE).
+--
+-- The first conclusion represents:
+--   allPos xs ==> allAtLeast 1 xs
+--
+-- Its Boolean encoding is:
+--   not (allPos xs) || allAtLeast 1 xs
+--
+-- The antecedent copredicate occurs negatively, so the conclusion
+-- violates positivity despite being logically valid.
+--
+-- The second conclusion places a copredicate directly under negation.
+-- Both must be rejected during colemma postcondition validation.
+--------------------------------------------------------------------------------
+
+{-@ colemma badImplicationConclusion
+    :: xs:Stream Int
+    -> {not (allPos xs) || allAtLeast 1 xs}
+  @-}
+badImplicationConclusion :: Stream Int -> Proof
+badImplicationConclusion _ = ()
+
+
+{-@ colemma badNegatedConclusion
+    :: xs:Stream Int
+    -> {not (allPos xs)}
+  @-}
+badNegatedConclusion :: Stream Int -> Proof
+badNegatedConclusion _ = ()
+
+
+--------------------------------------------------------------------------------
+-- 21. Copredicates in colemma argument refinements
+--
+-- EXPECTED: ACCEPT (COPREDICATE USED AS AN ORDINARY PRECONDITION).
+--
+-- Argument refinement types remain ordinary LH preconditions.
+-- A copredicate used as an assumption in an argument refinement
+-- is not prefix-transformed and is not subject to the positivity
+-- and continuity restrictions imposed on colemma conclusions.
+--
+-- The precondition allPos xs implies allAtLeast 1 xs. The generated
+-- prefix proof may use the original precondition as an assumption.
+--------------------------------------------------------------------------------
+
+{-@ colemma assumedPositive
+    :: xs:{Stream Int | allPos xs}
+    -> {allAtLeast 1 xs}
+  @-}
+assumedPositive :: Stream Int -> Proof
+assumedPositive _ = ()
+
+
+--------------------------------------------------------------------------------
+-- 22. Terminating observation used in quantified examples
+--
+-- EXPECTED: ACCEPT (TERMINATING CODATA CONSUMER).
+--
+-- dropS consumes a finite number of stream constructors. It is
+-- terminating because its recursive calls decrease n, not because
+-- the codata input is finite.
+--
+-- This lets the quantified examples below distinguish bounded
+-- existential contexts from unbounded existential contexts.
+--------------------------------------------------------------------------------
+
+{-@ reflect dropS @-}
+{-@ dropS
+    :: n:{Int | n >= 0}
+    -> Stream a
+    -> Stream a
+    / [n]
+  @-}
+dropS :: Int -> Stream a -> Stream a
+dropS n s
+  | n <= 0    = s
+dropS n (SCons _ xs) = dropS (n - 1) xs
+
+
+--------------------------------------------------------------------------------
+-- 23. Bounded existential quantification in a colemma conclusion
+--
+-- EXPECTED: ACCEPT (CONTINUOUS FINITE EXISTENTIAL).
+--
+-- Existential quantification over a finite range preserves continuity.
+-- The bound is an ordinary parameter, and the witness range
+-- 0 <= n < bound is finite.
+--
+-- The precondition supplies a witness for which allPos holds.
+-- Since allPos implies allAtLeast 1, the conclusion follows using
+-- the same witness.
+--
+-- The finite-prefix transformation must preserve the existential
+-- and replace the copredicate occurrence inside it with its prefix
+-- predicate at depth k.
+--
+-- The quantifier syntax here illustrates the proposed refinement
+-- expression; its exact surface syntax must follow LH's supported
+-- quantified-refinement syntax.
+--------------------------------------------------------------------------------
+
+{-@ colemma boundedExistential
+    :: bound:{Int | bound > 0}
+    -> xs:{Stream Int |
+          exists n:Int.
+            0 <= n && n < bound && allPos (dropS n xs)}
+    -> {exists n:Int.
+          0 <= n && n < bound && allAtLeast 1 (dropS n xs)}
+  @-}
+boundedExistential :: Int -> Stream Int -> Proof
+boundedExistential _ _ = ()
+
+
+--------------------------------------------------------------------------------
+-- 24. Unbounded existential quantification in a colemma conclusion
+--
+-- EXPECTED: REJECT (NON-CONTINUOUS COPREDICATE OCCURRENCE).
+--
+-- An unbounded existential quantifier over a copredicate occurrence
+-- is not permitted in a colemma conclusion.
+--
+-- The witness may depend on the finite-prefix depth. For example,
+-- a stream can contain arbitrarily long positive runs separated by
+-- negative elements. For every finite depth k, a sufficiently distant
+-- positive run can satisfy an allPos prefix approximation. However,
+-- there need not be any single suffix satisfying allPos at every depth.
+--
+-- Thus:
+--
+--   forall k. exists n. allPos_prefix (dropS n xs) k
+--
+-- does not imply:
+--
+--   exists n. allPos (dropS n xs)
+--
+-- The finite-prefix bridge cannot soundly lift this unbounded
+-- existential without an additional restriction.
+--
+-- The quantifier syntax here illustrates the proposed refinement
+-- expression; its exact surface syntax must follow LH's supported
+-- quantified-refinement syntax.
+--------------------------------------------------------------------------------
+
+{-@ colemma badUnboundedExistential
+    :: xs:Stream Int
+    -> {exists n:Int.
+          n >= 0 && allPos (dropS n xs)}
+  @-}
+badUnboundedExistential :: Stream Int -> Proof
+badUnboundedExistential _ = ()
 
 
 --------------------------------------------------------------------------------

@@ -169,3 +169,96 @@ Non-positive copredicate occurrence
     |
 425 | implicationNegative p q = not (p) || q
     |                               ^^^
+
+FPinProposedSyntax.hs: error:
+    Colemma Error
+FPinProposedSyntax.badImplicationConclusion
+Non-positive copredicate occurrence
+
+    The copredicate `allPos` occurs negatively in the
+    antecedent of an implication.
+
+    Copredicate occurrences in colemma postconditions
+    must appear exclusively in positive positions.
+
+    The implication:
+        allPos xs ==> allAtLeast 1 xs
+
+    cannot be lifted through the finite-prefix bridge
+    because its antecedent contains a negative
+    copredicate occurrence.
+
+
+FPinProposedSyntax.hs: error:
+    Colemma Error
+FPinProposedSyntax.badNegatedConclusion
+Non-positive copredicate occurrence
+
+    The copredicate `allPos` occurs under Boolean negation.
+
+    Copredicate occurrences in colemma postconditions
+    must appear exclusively in positive positions.
+
+    Negated copredicate occurrences cannot be
+    soundly transformed using the finite-prefix bridge.
+
+
+FPinProposedSyntax.hs: error:
+    Copredicate Error
+FPinProposedSyntax.badUnboundedExistential
+Non-continuous recursive occurrence
+
+    The copredicate `allPos` occurs under an unbounded
+    existential quantifier.
+
+    Unbounded existential quantification over recursive
+    copredicate occurrences is not permitted.
+
+    Different witnesses may satisfy successive finite
+    approximations without any single witness satisfying
+    the greatest-fixed-point property.
+
+    The finite-prefix bridge therefore cannot establish
+    the requested postcondition.
+
+
+Note:
+streamEq is expected to be accepted. It has two codata
+arguments, and its recursive occurrence is positive
+and continuous.
+
+allAtLeast is expected to be accepted. It has an ordinary
+parameter in addition to its codata argument. The
+generated prefix predicate must retain the ordinary
+parameter.
+
+upPosAndAtLeast is expected to be accepted. Its
+postcondition combines two copredicate applications
+using conjunction. Both occurrences are positive and
+continuous.
+
+upPosOrAtLeast is expected to be accepted. Its
+postcondition combines two copredicate applications
+using disjunction. Both occurrences are positive and
+continuous.
+
+conditionalUpPos is expected to be accepted. Its
+postcondition contains an ordinary antecedent and a
+copredicate in the consequent. The copredicate occurrence
+remains positive.
+
+assumedPositive is expected to be accepted. Its argument
+refinement uses an already-declared copredicate as an
+ordinary precondition. Argument refinements retain
+ordinary LiquidHaskell semantics and are not
+prefix-transformed.
+
+boundedExistential is expected to be accepted, provided
+the bounded existential is supported by the refinement
+syntax. Its existential witness range is finite, so the
+copredicate occurrence preserves continuity.
+
+The new colemma postcondition restrictions do not apply
+to ordinary argument refinements. Such refinements remain
+subject to the usual LiquidHaskell well-formedness and
+totality requirements.
