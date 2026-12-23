@@ -23,6 +23,8 @@ import           Language.Fixpoint.Types.Spans
 import qualified Language.Haskell.Liquid.Parse           as LH
 import qualified Language.Fixpoint.Types                 as F
 import           Language.Haskell.Liquid.UX.CmdLine      (shellWords)
+import qualified Language.Haskell.Liquid.Types.Specs as Specs
+import qualified Liquid.GHC.API as GHC
 
 import           Text.Megaparsec.Error
 import           Text.Megaparsec.Pos
@@ -43,6 +45,8 @@ tests =
   testGroup "ParserTests"
     [ testSucceeds
     , testSpecP
+    , testCoinductionSyntax
+    , testSpecAggregation
     , testReservedAliases
     , testFails
     , testErrorReporting
@@ -192,6 +196,109 @@ testSpecP =
 
 -- ---------------------------------------------------------------------
 
+-- Test that coinductive annotations are parsed correctly.
+testCoinductionSyntax :: TestTree
+testCoinductionSyntax =
+  testGroup "coinduction syntax"
+    [ testCase "codata with type parameter" $
+        assertParses "codata Stream a"
+
+    , testCase "copredicate" $
+        assertParses "copredicate allPos"
+
+    , testCase "colemma with refinement signature" $
+        assertParses
+          "colemma upPos :: n:{Int | n > 0} -> {allPos (up n)}"
+
+    , testCase "codata requires an uppercase type constructor" $
+        assertParseFails "codata stream a"
+
+    , testCase "copredicate requires a target" $
+        assertParseFails "copredicate"
+
+    , testCase "colemma requires a signature" $
+        assertParseFails "colemma upPos"
+
+    -- Verify that annotations produce their dedicated BPspec constructors.
+    , testCase "codata constructs Codata AST" $
+        assertSingleSpecAST "codata Stream a" $ \spec ->
+          case spec of
+            LH.Codata (_, params) -> do
+              length params @?= 1
+              F.showpp spec @?= "codata Stream a"
+            _ -> assertFailure "Expected Codata constructor"
+
+    , testCase "copredicate constructs Copredicate AST" $
+        assertSingleSpecAST "copredicate allPos" $ \spec ->
+          case spec of
+            LH.Copredicate _ ->
+              F.showpp spec @?= "copredicate allPos"
+            _ -> assertFailure "Expected Copredicate constructor"
+
+    , testCase "colemma constructs Colemma AST with signature" $
+        assertSingleSpecAST
+          "colemma upPos :: n:{Int | n > 0} -> {allPos (up n)}" $
+          \spec ->
+            case spec of
+              LH.Colemma _ ->
+                assertBool "Colemma signature should be retained"
+                  ("::" `elem` words (F.showpp spec))
+              _ -> assertFailure "Expected Colemma constructor"
+
+    ]
+
+assertParses :: String -> Assertion
+assertParses src =
+  case LH.singleSpecP (initialPos "<test>") src of
+    Left err -> assertFailure (errorBundlePretty err)
+    Right _  -> pure ()
+
+assertParseFails :: String -> Assertion
+assertParseFails src =
+  case LH.singleSpecP (initialPos "<test>") src of
+    Left _  -> pure ()
+    Right _ -> assertFailure "Expected parsing to fail"
+
+-- Parse a specification and apply an assertion to its resulting AST.
+assertSingleSpecAST :: String -> (LH.BPspec -> Assertion) -> Assertion
+assertSingleSpecAST src check =
+  case LH.singleSpecP (initialPos "<test>") src of
+    Left err   -> assertFailure (errorBundlePretty err)
+    Right spec -> check spec
+
+-- ---------------------------------------------------------------------
+
+-- Test that coinductive annotations survive BPspec-to-Spec conversion.
+testSpecAggregation :: TestTree
+testSpecAggregation =
+  testGroup "coinduction specification aggregation"
+    [ testCase "codata is retained with its parameters" $
+        assertParsedSpec "codata Stream a" $ \spec ->
+          case Specs.codataTypes spec of
+            [(_, params)] -> length params @?= 1
+            _ -> assertFailure "Expected one codata declaration"
+
+    , testCase "copredicate is retained" $
+        assertParsedSpec "copredicate allPos" $ \spec ->
+          length (Specs.copredicates spec) @?= 1
+
+    , testCase "colemma is retained with its signature" $
+        assertParsedSpec "colemma upPos :: n:{Int | n > 0} -> {allPos (up n)}" $ \spec -> do
+          length (Specs.colemmas spec) @?= 1
+          length (Specs.sigs spec) @?= 1
+    ]
+
+-- Parse one annotation and convert it into the generic specification AST.
+assertParsedSpec :: String -> (Specs.BareSpecParsed -> Assertion) -> Assertion
+assertParsedSpec src check =
+  case LH.singleSpecP (initialPos "<test>") src of
+    Left err -> assertFailure (errorBundlePretty err)
+    Right parsed ->
+      let (_, spec) = LH.hsSpecificationP (GHC.mkModuleName "ParserTest") [parsed]
+      in check spec
+
+-- ---------------------------------------------------------------------
+
 -- Test that haskell functions having the same name as liquidhaskell keywords are parsed correctly
 testReservedAliases :: TestTree
 testReservedAliases =
@@ -255,6 +362,18 @@ testReservedAliases =
     , testCase "qualif" $
        parseSingleSpec "qualif :: Int -> Bool " @?==
             "qualif :: lq_tmp$db##0:Int -> Bool"
+
+    , testCase "codata" $
+       parseSingleSpec "codata :: Int -> Bool " @?==
+          "codata :: lq_tmp$db##0:Int -> Bool"
+
+    , testCase "copredicate" $
+       parseSingleSpec "copredicate :: Int -> Bool " @?==
+          "copredicate :: lq_tmp$db##0:Int -> Bool"
+
+    , testCase "colemma" $
+       parseSingleSpec "colemma :: Int -> Bool " @?==
+          "colemma :: lq_tmp$db##0:Int -> Bool"
     ]
 
 -- ---------------------------------------------------------------------

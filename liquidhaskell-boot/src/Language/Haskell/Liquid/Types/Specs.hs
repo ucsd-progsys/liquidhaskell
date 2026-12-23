@@ -211,6 +211,10 @@ data TargetSpec = TargetSpec
   , gsRefl   :: !GhcSpecRefl
   , gsImps   :: ![(F.Symbol, F.Sort)]  -- ^ Imported Environment
   , gsConfig :: !Config
+  -- Coinduction declarations available to verification stages.
+  , gsCodataTypes  :: ![(F.Located LHName, [F.LocSymbol])]
+  , gsCopredicates :: ![F.Located LHName]
+  , gsColemmas     :: ![F.Located LHName]
   }
   deriving Show
 
@@ -416,6 +420,10 @@ data Spec lname ty = Spec
   , ialiases   :: ![(F.Located ty, F.Located ty)]                     -- ^ Data type invariants to be checked
   , dataDecls  :: ![DataDeclP lname ty]                               -- ^ Predicated data definitions
   , newtyDecls :: ![DataDeclP lname ty]                               -- ^ Predicated new type definitions
+  -- Coinduction declarations
+  , codataTypes  :: ![(F.Located LHName, [F.LocSymbol])] -- ^ Type constructors declared as codata, with their parameters
+  , copredicates :: ![F.Located LHName]                  -- ^ Functions declared as coinductive predicates
+  , colemmas     :: ![F.Located LHName]                  -- ^ Proof functions declared as colemmas
   , aliases    :: ![RTAlias F.Symbol (BareTypeV lname)]               -- ^ RefType aliases
   , ealiases   :: ![RTAlias F.Symbol (F.ExprV lname)]                 -- ^ Expression aliases. See [NOTE:EXPRESSION-ALIASES]
   , embeds     :: !(F.TCEmb (F.Located LHName))                       -- ^ GHC-Tycon-to-fixpoint Tycon map
@@ -678,6 +686,9 @@ instance Semigroup (Spec lname ty) where
            , autois     = S.union   (autois s1)      (autois s2)
            , defines    =            defines  s1 ++ defines  s2
            , usedDataCons = S.union (usedDataCons s1) (usedDataCons s2)
+           , codataTypes  = codataTypes s1 ++ codataTypes s2
+           , copredicates = copredicates s1 ++ copredicates s2
+           , colemmas     = colemmas s1 ++ colemmas s2
            }
 
 instance Monoid (Spec lname ty) where
@@ -725,6 +736,9 @@ instance Monoid (Spec lname ty) where
            , bounds     = M.empty
            , defines    = []
            , usedDataCons = mempty
+           , codataTypes  = []
+           , copredicates = []
+           , colemmas     = []
            }
 
 -- $liftedSpec
@@ -788,6 +802,10 @@ data LiftedSpec = LiftedSpec
     -- ^ Automatically instantiate axioms in these Functions
   , liftedAutosize   :: HashSet (F.Located LHName)
     -- ^ Type Constructors that get automatically sizing info
+    -- Coinduction declarations retained across module boundaries.
+  , liftedCodataTypes  :: HashSet (F.Located LHName, [F.LocSymbol])
+  , liftedCopredicates :: HashSet (F.Located LHName)
+  , liftedColemmas     :: HashSet (F.Located LHName)
 
     -- | Measures attached to a type-class
     --
@@ -852,6 +870,9 @@ emptyLiftedSpec = LiftedSpec
   , liftedLvars      = mempty
   , liftedAutois     = mempty
   , liftedAutosize   = mempty
+  , liftedCodataTypes  = mempty
+  , liftedCopredicates = mempty
+  , liftedColemmas     = mempty
   , liftedCmeasures  = mempty
   , liftedImeasures  = mempty
   , liftedOmeasures  = mempty
@@ -992,6 +1013,10 @@ toTargetSpec ghcSpec = TargetSpec
       , gsRefl   = _gsRefl ghcSpec
       , gsImps   = _gsImps ghcSpec
       , gsConfig = _gsConfig ghcSpec
+      -- Carry coinduction metadata from the lifted specification.
+      , gsCodataTypes  = codataTypes (_gsLSpec ghcSpec)
+      , gsCopredicates = copredicates (_gsLSpec ghcSpec)
+      , gsColemmas     = colemmas (_gsLSpec ghcSpec)
       }
 
 toLiftedSpec :: BareSpecLHName -> LiftedSpec
@@ -1017,6 +1042,9 @@ toLiftedSpec a = LiftedSpec
   , liftedLvars      = lvars a
   , liftedAutois     = autois a
   , liftedAutosize   = autosize a
+  , liftedCodataTypes  = S.fromList $ codataTypes a
+  , liftedCopredicates = S.fromList $ copredicates a
+  , liftedColemmas     = S.fromList $ colemmas a
   , liftedCmeasures  =
       M.fromList
         [ (dropModuleNames $ lhNameToResolvedSymbol n, m)
@@ -1050,6 +1078,11 @@ unsafeFromLiftedSpec a = Spec
   , ialiases   = S.toList . liftedIaliases $ a
   , dataDecls  = S.toList . liftedDataDecls $ a
   , newtyDecls = S.toList . liftedNewtyDecls $ a
+
+  -- Restore coinduction declarations from the lifted specification.
+  , codataTypes  = S.toList $ liftedCodataTypes a
+  , copredicates = S.toList $ liftedCopredicates a
+  , colemmas     = S.toList $ liftedColemmas a
   , aliases    = S.toList . liftedAliases $ a
   , ealiases   = S.toList . liftedEaliases $ a
   , embeds     = liftedEmbeds a

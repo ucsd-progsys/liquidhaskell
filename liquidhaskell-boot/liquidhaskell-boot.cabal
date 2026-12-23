@@ -193,8 +193,11 @@ test-suite ghc-api-tests
 
 test-suite liquidhaskell-parser
   type:             exitcode-stdio-1.0
-  main-is:          Parser.hs
+  main-is:          Main.hs
   hs-source-dirs:   tests
+  other-modules:
+      Parser
+      LiftedSpec
   build-depends:    base            >= 4.8.1.0 && < 5
                   , directory       >= 1.2.5 && < 1.4
                   , filepath
