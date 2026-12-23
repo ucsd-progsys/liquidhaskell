@@ -1,5 +1,8 @@
-{-@ LIQUID "--expect-error-containing=T2443.hs:23:1" @-}
+{-@ LIQUID "--expect-error-containing=T2443.hs:26:1" @-}
+{-@ LIQUID "--expect-error-containing=T2443.hs:30:1" @-}
 {-@ LIQUID "--typeclass" @-}
+{-@ LIQUID "--reflection" @-}
+{-@ LIQUID "--ple" @-}
 {-# LANGUAGE PolyKinds, ScopedTypeVariables #-}
 
 -- | The example of #2443, where @C@ is poly-kinded. The two calls use
@@ -21,3 +24,7 @@ classConstR _ = classConst (Proxy :: Proxy a)
 {-@ cEq :: a -> b -> { v : Bool | v } @-}
 cEq :: forall a b. (C a, C b) => a -> b -> Bool
 cEq a b = classConstR a == classConstR b
+
+{-@ differentType :: { v : Bool | v } @-}
+differentType :: Bool
+differentType = classConstR True == classConstR (0 :: Int)

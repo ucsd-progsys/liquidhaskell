@@ -1,8 +1,11 @@
 {-@ LIQUID "--typeclass" @-}
+{-@ LIQUID "--reflection" @-}
+{-@ LIQUID "--ple" @-}
 {-# LANGUAGE PolyKinds, ScopedTypeVariables #-}
 
 -- | The example of #2443, where @C@ is poly-kinded. With @--typeclass@ the
--- dictionaries are kept, so calls at the same type are equal.
+-- dictionaries are kept, so calls at the same type are equal, and calls at
+-- different types are not.
 module T2443 where
 
 import Data.Proxy
@@ -24,3 +27,7 @@ sameType x y = classConstR x == classConstR y
 {-@ trueEqualsFalse :: { v : Bool | v } @-}
 trueEqualsFalse :: Bool
 trueEqualsFalse = classConstR True == classConstR False
+
+{-@ differentType :: { v : Bool | not v } @-}
+differentType :: Bool
+differentType = classConstR True == classConstR (0 :: Int)
