@@ -8,6 +8,9 @@
   elaborating the refinement with GHC, so the last one shadowed the others
   [#2870](https://github.com/ucsd-progsys/liquidhaskell/issues/2870)
   [#2871](https://github.com/ucsd-progsys/liquidhaskell/pull/2871)
+- Leave the callers of a function out of `--check-var` when the function has a
+  signature without holes. The callers that have no signature themselves were
+  always checked too
 - Suggest class methods, data constructors and reflected functions in scope
   when a name in a specification cannot be resolved, written with the
   qualifier they are in scope with, like `L.int` for a typo `L.it`, or for

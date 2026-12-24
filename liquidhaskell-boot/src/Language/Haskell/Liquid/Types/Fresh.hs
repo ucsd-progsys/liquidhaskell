@@ -15,6 +15,7 @@ module Language.Haskell.Liquid.Types.Fresh
   , refreshArgs
   , refreshHoles
   , refreshArgsSub
+  , noHoles
   )
   where
 
