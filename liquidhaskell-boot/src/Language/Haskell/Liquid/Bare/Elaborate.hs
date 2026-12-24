@@ -856,8 +856,7 @@ specTypeToLHsType = \case
     RApp RTyCon { rtc_tc = tc } ts _ _ -> mkHsTyConApp
       (getRdrName tc)
       [ specTypeToLHsType t
-      | (vis, t) <- zip (map isVisibleTyConBinder (tyConBinders tc) ++ repeat True)
-                        (filter notExprArg ts)
+      | (vis, t) <- zip (map isVisibleTyConBinder (tyConBinders tc) ++ repeat True) ts
       , vis
       ]
     REx _ tin tout -> nlHsFunTy (specTypeToLHsType tin) (specTypeToLHsType tout)
