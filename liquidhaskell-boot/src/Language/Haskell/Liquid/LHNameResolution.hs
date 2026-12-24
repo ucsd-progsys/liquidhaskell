@@ -252,9 +252,14 @@ resolveLHNames cfg thisModule localVars impMods globalRdrEnv bareSpec0 dependenc
     lmap =
         (LH.listLMap <>) $
         mconcat $
-        map (mkLogicMap . HM.map (fmap lhNameToResolvedSymbol) . liftedDefines) $
+        map (mkLogicMap . HM.mapWithKey resolveDefine . liftedDefines) $
         HM.elems $
         getDependencies dependencies
+
+    -- Imported defines go by their resolved name, which is the key @s@. The name
+    -- as written, like @size@ in @define size x = ...@, would capture the
+    -- variables of the specs that happen to have the same name.
+    resolveDefine s d = (lhNameToResolvedSymbol <$> d) { lmVar = s <$ lmVar d }
 
     resolveFieldLogicName n =
       case n of
