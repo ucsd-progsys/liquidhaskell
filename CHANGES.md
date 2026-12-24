@@ -2,6 +2,10 @@
 
 ## Next
 
+- Give each wildcard of a measure equation, as in `third (P _ _ z) = z`, its own
+  name. They shared one, so LiquidHaskell took the fields they stand for to be
+  equal: `{p:P | fa p == 2}`, on the first field, was accepted for `P 1 2 3`,
+  and fields of different types made it reject the constructor
 - Flush stdout after the plugin prints, so that the `LIQUID: SAFE` line, the
   output of `--help` and `--version`, and the core dumps show up on Windows
   [#2854](https://github.com/ucsd-progsys/liquidhaskell/issues/2854)
