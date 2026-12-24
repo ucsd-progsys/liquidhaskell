@@ -531,6 +531,11 @@ data TError t =
                  , msg  :: !Doc
                  } -- ^ Bad {-@ ignore @-} annotation
 
+  | ErrBadEmbed { pos    :: !SrcSpan
+                , tcname :: !Doc
+                , msg    :: !Doc
+                } -- ^ Bad {-@ embed @-} annotation
+
   | ErrOther    { pos   :: SrcSpan
                 , msg   :: !Doc
                 } -- ^ Sigh. Other.
@@ -1073,6 +1078,11 @@ ppError' _ _ err@(ErrNoSpec _ srcF bspecF)
 
 ppError' _ dCtx (ErrBadIgnore _ v msg)
   = (text "Cannot ignore" <+> ppTicks v)
+        $+$ dCtx
+        $+$ nest 4 msg
+
+ppError' _ dCtx (ErrBadEmbed _ tc msg)
+  = text "Bad embedding of" <+> ppTicks tc
         $+$ dCtx
         $+$ nest 4 msg
 

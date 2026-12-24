@@ -2,6 +2,10 @@
 
 ## Next
 
+- Reject embedding `Ratio` as anything other than `real`, as in
+  `{-@ embed Ratio * as int @-}`. `/` is real division in the logic, so
+  dividing `Rational` values failed with an internal `Uh oh` error
+  [#2807](https://github.com/ucsd-progsys/liquidhaskell/issues/2807)
 - Reject `qualif` annotations whose body is ill-sorted, as in
   `{-@ qualif Bad(v:Int, x:Bool) { v > x } @-}`. Liquid Fixpoint ignored such
   qualifiers without any warning. Qualifiers with sort variables in their

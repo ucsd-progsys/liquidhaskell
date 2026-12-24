@@ -682,6 +682,7 @@ executable errors
                     , T2704NoHint
                     , T2736
                     , T2737
+                    , T2807EmbedInt
                     , T773
                     , T774
                     , TerminationExprNum
@@ -1799,6 +1800,7 @@ executable unit-pos-3
                     , T2807_2
                     , T2807NoPrelude
                     , T2807_3
+                    , T2807EmbedReal
                     , T385
                     , T531
                     , T595a

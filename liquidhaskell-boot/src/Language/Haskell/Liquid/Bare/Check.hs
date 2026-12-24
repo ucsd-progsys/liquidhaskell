@@ -10,6 +10,7 @@ module Language.Haskell.Liquid.Bare.Check
   ( checkTargetSpec
   , checkBareSpec
   , checkCtorSpecs
+  , checkRatioEmbed
   , checkTargetSrc
   , checkStratTys
   , checkADTRefinement
@@ -203,6 +204,28 @@ checkCtorSpecs sp
       , getLHGHCName (val dc) == Just n
       ]
     dataDeclCtors = [ dcName dc | dd <- Ms.dataDecls sp, dc <- concat (tycDCons dd) ]
+
+-- | Check that 'Ratio' is embedded as @real@ if the module embeds it.
+--
+-- > {-@ embed Ratio * as int @-} -- Rejected
+--
+-- @/@ is real division in the logic, so the refinements of divisions of
+-- 'Rational' values are ill-sorted with any other sort (#2807).
+--
+-- Like 'checkCtorSpecs', this is only for the spec of the module being checked.
+checkRatioEmbed :: Ms.BareSpec -> Either Diagnostics ()
+checkRatioEmbed sp
+  | null errs = Right ()
+  | otherwise = Left (mkDiagnostics mempty errs)
+  where
+    errs =
+      [ ErrBadEmbed (GM.fSrcSpan lc) (pprint (getLHNameSymbol (val lc))) $
+          text "`Ratio` can only be embedded as `real`, because `/` is real division in the logic."
+          $+$ text "`Ratio` is embedded as `real` by default, so this embed can be removed."
+      | (lc, (s, _)) <- F.tceToList (Ms.embeds sp)
+      , getLHGHCName (val lc) == Just ratioTyConName
+      , s /= F.realSort
+      ]
 
 dataDeclFields :: DataDecl -> [F.Located LHName]
 dataDeclFields = filter (not . GM.isTmpSymbol . getLHNameSymbol . F.val)
