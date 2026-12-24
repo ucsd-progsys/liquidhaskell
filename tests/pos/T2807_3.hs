@@ -4,8 +4,6 @@ module T2807_3 where
 
 import Data.Ratio
 
-{-@ embed Ratio * as real @-}
-
 {-@ half :: {v:Rational | v == 1 / 2} @-}
 half :: Rational
 half = 1 / 2
