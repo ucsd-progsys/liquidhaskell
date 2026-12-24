@@ -2127,6 +2127,9 @@ executable unit-pos-5
                     , ReWriteSide6
                     , ReWriteSide7
                     , ReWriteSide8
+                    , ReWriteSetSub
+                    , ReWriteSharedAnf
+                    , SetLambdaSort
                     , ReWriteSideTerm
                     , Risers
                     , Rta
