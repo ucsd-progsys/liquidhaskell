@@ -666,6 +666,12 @@ executable errors
                     , ReWrite6
                     , ReWrite7
                     , ReWrite8
+                    , ReWrite9
+                    , ReWrite10
+                    , ReWrite11
+                    , ReWrite12
+                    , ReWrite13
+                    , ReWrite14
                     , ShadowFieldInline
                     , ShadowFieldReflect
                     , ShadowMeasure
@@ -1315,6 +1321,9 @@ executable unit-neg
                     , ReWrite3
                     , ReWrite4
                     , ReWrite
+                    , ReWriteSide3
+                    , ReWriteSide4
+                    , ReWriteSide5
                     , RG
                     , Risers
                     , SafePartialFunctions
@@ -1701,6 +1710,7 @@ executable unit-pos-3
                     , StringOps
                     , Strings
                     , StructRec
+                    , SubstRAllP
                     , Sum
                     , T1013A
                     , T1013
@@ -2107,6 +2117,7 @@ executable unit-pos-5
                     , ResolvePred
                     , Rest
                     , ReWrite10
+                    , ReWrite11
                     , ReWrite2
                     , ReWrite3
                     , ReWrite4
@@ -2116,6 +2127,18 @@ executable unit-pos-5
                     , ReWrite8
                     , ReWrite9
                     , ReWrite
+                    , ReWriteSide1
+                    , ReWriteSide2
+                    , ReWriteSide3
+                    , ReWriteSide4
+                    , ReWriteSide5
+                    , ReWriteSide6
+                    , ReWriteSide7
+                    , ReWriteSide8
+                    , ReWriteSetSub
+                    , ReWriteSharedAnf
+                    , SetLambdaSort
+                    , ReWriteSideTerm
                     , Risers
                     , Rta
                     , SafePartialFunctions

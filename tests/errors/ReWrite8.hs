@@ -1,4 +1,4 @@
-{-@ LIQUID "--expect-error-containing=Could not generate any rewrites from equality" @-}
+{-@ LIQUID "--expect-error-containing=The variable xs cannot be instantiated: it only occurs as a component by itself" @-}
 module ReWrite8 where
 
 {-@ LIQUID "--reflection" @-}
@@ -12,30 +12,16 @@ length :: [a] -> Int
 length (_:xs) = 1 + length xs
 length     [] = 0
 
-{-@ reflect head @-}
-{-@ head :: {xs : [a] | length xs >= 1} -> a @-}
-head (x:_) = x
-
+-- Reject variables that occur only as bare-variable components
 {-@ rewrite singleProof @-}
-{-@ assume singleProof :: 
-          { xs : [a] | True } 
-      ->  { ys : [a] | True } 
+{-@ assume singleProof ::
+          { xs : [a] | True }
+      ->  { ys : [a] | True }
       ->  { xs = ys ++ [] } @-}
 singleProof :: [a] -> [a] -> ()
 singleProof _ _ = ()
 
--- Reject both sides free vars (assumed fn)
-{-@ sp :: 
-          { xs : [a] | True } 
-      ->  { ys : [a] | True } 
-      ->  { xs = ys ++ [] } @-}
-sp :: [a] -> [a] -> ()
-sp _ _ = ()
-
-
 {-@ reflect ++ @-}
 (++)::[a] -> [a] -> [a]
-[]     ++ ys = ys 
+[]     ++ ys = ys
 (x:xs) ++ ys = x:(xs ++ys)
-
-
