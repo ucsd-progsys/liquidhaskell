@@ -779,6 +779,7 @@ executable names-pos
                     , HideName00
                     , HidePrelude
                     , ImportedTypeAlias
+                    , LiftedNamedLikeLocal
                     , List00
                     , Local00
                     , Local01
