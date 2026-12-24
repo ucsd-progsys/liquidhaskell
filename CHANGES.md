@@ -8,6 +8,11 @@
   elaborating the refinement with GHC, so the last one shadowed the others
   [#2870](https://github.com/ucsd-progsys/liquidhaskell/issues/2870)
   [#2871](https://github.com/ucsd-progsys/liquidhaskell/pull/2871)
+- Check the refinements of data and type families, as in `{v:Foo Int | false}`.
+  They were dropped when the arguments of the family had no refinements, so
+  wrong signatures could pass. A refinement that needs the instance of a type
+  family, as in `{v:F Int | v > 0}`, was dropped too and now gives an error
+  [#1519](https://github.com/ucsd-progsys/liquidhaskell/issues/1519)
 - Suggest class methods, data constructors and reflected functions in scope
   when a name in a specification cannot be resolved, written with the
   qualifier they are in scope with, like `L.int` for a typo `L.it`, or for

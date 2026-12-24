@@ -1346,6 +1346,7 @@ executable unit-neg
                     , T1490
                     , T1498A
                     , T1498
+                    , T1519
                     , T1546
                     , T1553A
                     , T1553
@@ -1744,6 +1745,7 @@ executable unit-pos-3
                     , T1363
                     , T1461
                     , T1498
+                    , T1519
                     , T1543
                     , T1544
                     , T1547

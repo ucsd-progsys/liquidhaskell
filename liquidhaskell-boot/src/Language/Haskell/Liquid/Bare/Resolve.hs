@@ -496,7 +496,8 @@ bareTCApp r (Loc l _ c) rs ts | Just rhs <- Ghc.synTyConRhs_maybe c
                                   , pprint (length ts) ] )
 -- TODO expandTypeSynonyms here to
 bareTCApp r (Loc _ _ c) rs ts | Ghc.isFamilyTyCon c && isTrivial t
-  = expandRTypeSynonyms (t `RT.strengthen` r)
+  -- Expanding goes through a plain GHC type, which would drop the refinement.
+  = expandRTypeSynonyms t `RT.strengthen` r
   where t = RT.rApp c ts rs trueReft
 
 bareTCApp r (Loc _ _ c) rs ts
