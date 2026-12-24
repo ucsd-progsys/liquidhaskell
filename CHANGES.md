@@ -2,6 +2,9 @@
 
 ## Next
 
+- Flush stdout after the plugin prints, so that the `LIQUID: SAFE` line, the
+  output of `--help` and `--version`, and the core dumps show up on Windows
+  [#2854](https://github.com/ucsd-progsys/liquidhaskell/issues/2854)
 - Reject `qualif` annotations whose body is ill-sorted, as in
   `{-@ qualif Bad(v:Int, x:Bool) { v > x } @-}`. Liquid Fixpoint ignored such
   qualifiers without any warning. Qualifiers with sort variables in their

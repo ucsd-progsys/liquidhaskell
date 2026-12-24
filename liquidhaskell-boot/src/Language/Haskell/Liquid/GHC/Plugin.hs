@@ -60,7 +60,7 @@ import           Data.Maybe                               ( fromMaybe )
 import qualified Data.HashSet                            as HS
 import qualified Data.HashMap.Strict                     as HM
 
-import           System.IO                                ( hPutStrLn, stderr )
+import           System.IO                                ( hFlush, hPutStrLn, stderr, stdout )
 import           System.IO.Unsafe                         ( unsafePerformIO )
 import           Language.Fixpoint.Types           hiding ( errs
                                                           , panic
@@ -685,11 +685,13 @@ makeTargetSrc cfg file modGuts hscEnv rdrEnv methodSpans instanceSpans = do
   when (dumpPreNormalizedCore cfg) $ do
     putStrLn "\n*************** Pre-normalized CoreBinds *****************\n"
     putStrLn $ unlines $ L.intersperse "" $ map (GHC.showPpr (GHC.hsc_dflags hscEnv)) (mg_binds modGuts)
+    hFlush stdout
   coreBindsANF <- anormalize cfg hscEnv modGuts
   let coreBinds = eliminateQuestionMark rdrEnv coreBindsANF
   when (dumpNormalizedCore cfg) $ do
     putStrLn "\n*************** normalized CoreBinds *****************\n"
     putStrLn $ unlines $ L.intersperse "" $ map (GHC.showPpr (GHC.hsc_dflags hscEnv)) coreBinds
+    hFlush stdout
 
   let allTcs      = mgi_tcs mgiModGuts
 
