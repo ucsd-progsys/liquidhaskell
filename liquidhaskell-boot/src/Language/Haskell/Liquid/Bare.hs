@@ -256,7 +256,7 @@ makeGhcSpec0 stratNames cfg ghcTyLookupEnv tcg instEnvs lenv localVars src lmap 
   let (dg6, spcTerm) = withDiagnostics $ makeSpecTerm cfg     mySpec lenv env
   let sData    = makeSpecData  src env sigEnv measEnv checkedSig specs
   let finalLiftedSpec = makeLiftedSpec name src env refl sData checkedSig qual myRTE (lSpec0 <> lSpec1)
-  let diags    = mconcat [dg0, dg1, dg2, dg3, dg4, dg5, dg6]
+  let diags    = mconcat [dg0, dg1, dg2, dg3, dg4, dg5, dg6, dgEmb]
 
   -- Dump reflections, if requested
   when (dumpOpaqueReflections cfg) . Ghc.liftIO $ do
@@ -437,6 +437,7 @@ makeGhcSpec0 stratNames cfg ghcTyLookupEnv tcg instEnvs lenv localVars src lmap 
     -- This spec just has the 'ealiases' (with Haskell inlines) and 'dataDecls' fields.
     lSpec0   = makeLiftedSpec0 cfg src embs lmap mySpec0
     embs     = makeEmbeds          src ghcTyLookupEnv (mySpec0 : map snd dependencySpecs)
+    dgEmb    = mkDiagnostics (embedConflictWarnings ghcTyLookupEnv (mySpec0 : map snd dependencySpecs)) []
     dm       = Bare.tcDataConMap tycEnv0
     (dg0, datacons, tycEnv0) = makeTycEnv0   cfg name env embs mySpec2 iSpecs2
     env      = Bare.makeEnv cfg ghcTyLookupEnv dataConIds tcg instEnvs localVars src lmap ((name, bareSpec) : dependencySpecs)
@@ -639,6 +640,40 @@ addRatioEmbed env embs =
     Just (Ghc.ATyCon tc) | Mb.isNothing (F.tceLookup tc embs) ->
       F.tceInsert tc F.realSort F.WithArgs embs
     _ -> embs
+
+-- | Warnings for type constructors that two specs embed differently.
+--
+-- 'makeEmbeds' takes the union of the embeddings of the module and its
+-- dependencies, keeping the first one it finds for each type constructor
+-- (the module's own spec comes first). A different embedding in a later
+-- spec is dropped without a word, so this reports it, at the annotation
+-- that is dropped.
+embedConflictWarnings :: Bare.GHCTyLookupEnv -> [Ms.BareSpec] -> [Warning]
+embedConflictWarnings env specs =
+  [ mkWarning (GM.fSrcSpan c) $
+      text "Ignoring" <+> embedDoc tc e <+> text "because"
+        <+> embedDoc tc kept <+> text "from" <+> text (GM.showPpr (GM.fSrcSpan keptAt))
+        <+> text "is already in effect."
+  | (tc, (keptAt, kept) : others) <- M.toList byTyCon
+  , (c, e) <- others
+  , e /= kept
+  ]
+  where
+    -- Within one spec the last annotation wins, as in 'makeTyConEmbeds';
+    -- across specs the first one does, as in the union in 'makeEmbeds'.
+    byTyCon = M.fromListWith (flip (++))
+      [ (tc, [ce])
+      | spec <- specs
+      , (tc, ce) <- M.toList $ M.fromList
+          [ (tc, (c, e))
+          | (c, e) <- F.tceToList (Ms.embeds spec)
+          , Right tc <- [Bare.lookupGhcTyConLHName env c]
+          ]
+      ]
+    embedDoc tc (s, a) =
+      text "`embed" <+> (text (GM.showPpr tc) <> args a) <+> text "as" <+> (F.pprint s <> text "`")
+    args F.WithArgs = text " *"
+    args F.NoArgs   = empty
 
 makeTyConEmbeds :: Bare.GHCTyLookupEnv -> Ms.BareSpec -> F.TCEmb Ghc.TyCon
 makeTyConEmbeds env spec
