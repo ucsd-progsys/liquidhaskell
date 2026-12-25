@@ -706,6 +706,8 @@ executable errors
                     , StratRecOccNotSmall
                     , StratRecOccNotSmallData
                     , StratCtorDataAndSig
+                    , IllSortedQualifier
+                    , IllSortedQualifierMeasure
 
     build-depends:    base
                     , liquid-prelude
@@ -1356,6 +1358,8 @@ executable unit-neg
                     , T2512
                     , T2714
                     , T2807
+                    , T2807_2
+                    , T2807_3
                     , T602
                     , T743
                     , T743_mini
@@ -1792,6 +1796,9 @@ executable unit-pos-3
                     , T2714
                     , T2736
                     , T2807
+                    , T2807_2
+                    , T2807NoPrelude
+                    , T2807_3
                     , T385
                     , T531
                     , T595a
@@ -1853,6 +1860,7 @@ executable unit-pos-3
                     , WBL0
                     , WBL
                     , WhyLH
+                    , WellSortedQualifiers
                     , Words1
                     , Words
                     , Wrap0

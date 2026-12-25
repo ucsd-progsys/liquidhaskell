@@ -598,7 +598,8 @@ makeImports specs = concatMap (expSigs . snd) specs'
 
 makeEmbeds :: GhcSrc -> Bare.GHCTyLookupEnv -> [Ms.BareSpec] -> F.TCEmb Ghc.TyCon
 makeEmbeds src env
-  = addBoolEmbed
+  = addRatioEmbed env
+  . addBoolEmbed
   . Bare.addClassEmbeds (_gsCls src) (_gsFiTcs src)
   . mconcat
   . map (makeTyConEmbeds env)
@@ -620,6 +621,24 @@ addBoolEmbed :: F.TCEmb Ghc.TyCon -> F.TCEmb Ghc.TyCon
 addBoolEmbed embs
   | Mb.isJust (F.tceLookup Ghc.boolTyCon embs) = embs
   | otherwise                                  = F.tceInsert Ghc.boolTyCon F.boolSort F.NoArgs embs
+
+-- | Add the ratio embedding, unless the module or a dependency already
+-- embeds 'Ratio'.
+--
+-- This is equivalent to the user adding the annotation
+--
+-- > {-@ embed Ratio * as real @-}
+--
+-- so that 'Rational' can be used in specifications without an annotation.
+-- Like the 'Bool' embedding, it is added here rather than in an LHAssumptions
+-- module, so that it is in effect even when the user does not import the
+-- module carrying it (e.g. with NoImplicitPrelude).
+addRatioEmbed :: Bare.GHCTyLookupEnv -> F.TCEmb Ghc.TyCon -> F.TCEmb Ghc.TyCon
+addRatioEmbed env embs =
+  case Resolve.lookupGhcTyThingFromName env Ghc.ratioTyConName of
+    Just (Ghc.ATyCon tc) | Mb.isNothing (F.tceLookup tc embs) ->
+      F.tceInsert tc F.realSort F.WithArgs embs
+    _ -> embs
 
 makeTyConEmbeds :: Bare.GHCTyLookupEnv -> Ms.BareSpec -> F.TCEmb Ghc.TyCon
 makeTyConEmbeds env spec

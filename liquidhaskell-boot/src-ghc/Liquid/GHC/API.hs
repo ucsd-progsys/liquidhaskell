@@ -195,6 +195,7 @@ import GHC.Builtin.Names              as Ghc
     , ordClassKey
     , ordClassName
     , plus_RDR
+    , ratioTyConName
     , times_RDR
     , varQual_RDR
     )

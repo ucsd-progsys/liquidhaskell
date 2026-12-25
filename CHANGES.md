@@ -8,6 +8,12 @@
   the signature
   [#2443](https://github.com/ucsd-progsys/liquidhaskell/issues/2443)
   [#2855](https://github.com/ucsd-progsys/liquidhaskell/pull/2855)
+- Reject `qualif` annotations whose body is ill-sorted, as in
+  `{-@ qualif Bad(v:Int, x:Bool) { v > x } @-}`. Liquid Fixpoint ignored such
+  qualifiers without any warning. Qualifiers with sort variables in their
+  parameters, like `{-@ qualif CmpZ(v:a) { v < 0 } @-}`, are not checked yet
+  [#2851](https://github.com/ucsd-progsys/liquidhaskell/issues/2851)
+  [#2853](https://github.com/ucsd-progsys/liquidhaskell/pull/2853)
 - Allow reflecting functions with local recursive definitions, as in
   `foldr f z = go where go [] = z; go (x:xs) = f x (go xs)`. The local
   definitions are lifted to functions of their own, which take the variables
