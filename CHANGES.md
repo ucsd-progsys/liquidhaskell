@@ -2,6 +2,10 @@
 
 ## Next
 
+- Flush stdout after the plugin prints, so that the `LIQUID: SAFE` line, the
+  output of `--help` and `--version`, and the core dumps show up on Windows
+  [#2854](https://github.com/ucsd-progsys/liquidhaskell/issues/2854)
+  [#2858](https://github.com/ucsd-progsys/liquidhaskell/pull/2858)
 - Fix a panic with `--typeclass` when a signature mentions a poly-kinded type
   constructor, like a class `C a` with a method on `Proxy a` under `PolyKinds`.
   The kind arguments were passed to GHC as visible arguments when elaborating

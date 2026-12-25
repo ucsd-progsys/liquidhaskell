@@ -55,6 +55,7 @@ import System.Console.GetOpt
 import qualified Language.Fixpoint.Verbosity as FxV
 import System.Directory
 import System.Exit
+import System.IO (hFlush, stdout)
 import System.Environment
 import GitHash
 
@@ -466,18 +467,29 @@ getOpts as = do
   cfg0 <- envCfg
   case getOpt Permute lhOptions as of
     (flags, _rest, []) -> do
-      when (any isHelp    flags) $ putStr (formatHelp usageHeader lhOptions) >> error "LiquidHaskell:--help"
-      when (any isVersion flags) $ putStrLn copyright >> error "LiquidHaskell:--version"
+      when (any isHelp    flags) $ putStrFlush (formatHelp usageHeader lhOptions) >> error "LiquidHaskell:--help"
+      when (any isVersion flags) $ putStrLnFlush copyright >> error "LiquidHaskell:--version"
       let mods = [f | FlagMod f <- flags]
       let cfg1 = foldl (flip ($)) cfg0 mods
       let cfg2 = if json cfg1 then cfg1 { loggingVerbosity = Quiet } else cfg1
       setFxVerbosity (loggingVerbosity cfg2)
       withSmtSolver cfg2
     (_, _, optErrs) ->
-      putStr (concat optErrs ++ formatHelp usageHeader lhOptions) >> exitFailure
+      putStrFlush (concat optErrs ++ formatHelp usageHeader lhOptions) >> exitFailure
 
 usageHeader :: String
 usageHeader = "Liquid Haskell Options:"
+
+-- | Like 'putStr', but flushes stdout afterwards.
+--
+-- On Windows, the stdout buffer of the plugin is not flushed when GHC exits,
+-- so text that is printed right before failing would be lost.
+putStrFlush :: String -> IO ()
+putStrFlush s = putStr s >> hFlush stdout
+
+-- | Like 'putStrLn', but flushes stdout afterwards. See 'putStrFlush'.
+putStrLnFlush :: String -> IO ()
+putStrLnFlush s = putStrLn s >> hFlush stdout
 
 -- | Format the help text in a man-page style: each option's synopsis on its
 -- own line, followed by the description indented on the next line.
@@ -551,7 +563,7 @@ envCfg = do
         (flags, _, []) ->
           return $ foldl (flip ($)) cfg [f | FlagMod f <- flags]
         (_, _, optErrs) ->
-          putStrLn (unlines optErrs) >> exitFailure
+          putStrLnFlush (unlines optErrs) >> exitFailure
 
 copyright :: String
 copyright = concat $ concat
@@ -635,12 +647,12 @@ processPragmas cfg pragmas = foldM applyOne cfg pragmas
       case getOpt Permute lhOptions [val loc] of
         (flags, _, []) -> do
           when (any isHelp flags) $
-            putStr (formatHelp usageHeader lhOptions) >> error "LiquidHaskell:--help"
+            putStrFlush (formatHelp usageHeader lhOptions) >> error "LiquidHaskell:--help"
           when (any isVersion flags) $
-            putStrLn copyright >> error "LiquidHaskell:--version"
+            putStrLnFlush copyright >> error "LiquidHaskell:--version"
           return $ foldl (flip ($)) c [f | FlagMod f <- flags]
         (_, _, optErrs)   ->
-          putStrLn (unlines optErrs) >> exitFailure
+          putStrLnFlush (unlines optErrs) >> exitFailure
 
 isHelp :: Flag -> Bool
 isHelp FlagHelp = True
@@ -679,6 +691,7 @@ reportResult logResultFull cfg targets out = do
          when (loggingVerbosity cfg >= Minimal) $
              liftIO $ printHeader (colorResult r) (orHeader outputResult)
          logResultFull outputResult
+         liftIO $ hFlush stdout
   where
     tidy :: F.Tidy
     tidy = if shortErrors cfg then F.Lossy else F.Full
@@ -691,6 +704,7 @@ reportResultJson :: ACSS.AnnMap -> IO ()
 reportResultJson annm = do
   putStrLn "LIQUID"
   B.putStrLn . encode . annErrors $ annm
+  hFlush stdout
 
 resultWithContext :: F.FixResult UserError -> IO (FixResult CError)
 resultWithContext (F.Unsafe s es)  = F.Unsafe s    <$> errorsWithContext es
