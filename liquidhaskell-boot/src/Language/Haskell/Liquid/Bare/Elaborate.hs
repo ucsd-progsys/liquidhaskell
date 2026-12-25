@@ -41,6 +41,7 @@ import           Control.Monad                  ( forM )
 import           Data.Char                      ( isUpper )
 import           GHC.Types.Name.Occurrence
 import           GHC.Types.Id                   ( mkLocalId )
+import           GHC.Core.TyCon                 ( isVisibleTyConBinder )
 import           GHC.Tc.Utils.Env               ( tcExtendIdEnv )
 import qualified Liquid.GHC.API as Ghc
 import qualified Data.Maybe                    as Mb
@@ -849,9 +850,15 @@ specTypeToLHsType = \case
       )
       (specTypeToLHsType t)
     RAllP _ ty -> specTypeToLHsType ty
+    -- The arguments include the invisible ones, like the kind @k@ in
+    -- @Proxy \@k a@ or in a poly-kinded class. GHC rejects them as visible
+    -- arguments, so they are left for GHC to infer.
     RApp RTyCon { rtc_tc = tc } ts _ _ -> mkHsTyConApp
       (getRdrName tc)
-      [ specTypeToLHsType t | t <- ts, notExprArg t ]
+      [ specTypeToLHsType t
+      | (vis, t) <- zip (map isVisibleTyConBinder (tyConBinders tc) ++ repeat True) ts
+      , vis
+      ]
     REx _ tin tout -> nlHsFunTy (specTypeToLHsType tin) (specTypeToLHsType tout)
     RAppTy _ (RExprArg _) _ ->
       impossible Nothing "RExprArg should not appear here"

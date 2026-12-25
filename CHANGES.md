@@ -2,6 +2,12 @@
 
 ## Next
 
+- Fix a panic with `--typeclass` when a signature mentions a poly-kinded type
+  constructor, like a class `C a` with a method on `Proxy a` under `PolyKinds`.
+  The kind arguments were passed to GHC as visible arguments when elaborating
+  the signature
+  [#2443](https://github.com/ucsd-progsys/liquidhaskell/issues/2443)
+  [#2855](https://github.com/ucsd-progsys/liquidhaskell/pull/2855)
 - Reject `qualif` annotations whose body is ill-sorted, as in
   `{-@ qualif Bad(v:Int, x:Bool) { v > x } @-}`. Liquid Fixpoint ignored such
   qualifiers without any warning. Qualifiers with sort variables in their
