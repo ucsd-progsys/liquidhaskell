@@ -176,9 +176,9 @@ makeGhcSpec stratNames cfg lenv localVars src lmap bareSpec dependencySpecs = do
   pure $ if not (noErrors dg0) then Left dg0 else
            case diagnostics of
              Left dg1
-               | noErrors dg1 -> pure (allWarnings dg1, sp)
-               | otherwise    -> Left dg1
-             Right ()         -> pure (mempty, sp)
+               | noErrors dg1 -> pure (allWarnings dg0 ++ allWarnings dg1, sp)
+               | otherwise    -> Left (dg0 <> dg1)
+             Right ()         -> pure (allWarnings dg0, sp)
 
 
 ghcSpecEnv :: GhcSpec -> SEnv SortedReft
