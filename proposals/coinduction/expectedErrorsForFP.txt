@@ -1,0 +1,264 @@
+
+FPinProposedSyntax.hs:72:30: error:
+    Termination Error
+FPinProposedSyntax.mapFusion
+No decreasing parameter
+
+    Recursive call operates on codata and cannot be
+    justified by structural termination.
+
+    Ordinary recursive proofs cannot use codata tails
+    as well-founded decreasing parameters.
+
+    Hint: Use `colemma` to establish this property
+    through finite-prefix induction.
+
+   |
+72 | mapFusion f g (SCons _ xs) = mapFusion f g xs
+   |                              ^^^^^^^^^^^^^^^^
+
+
+FPinProposedSyntax.hs:100:40: error:
+    Colemma Error
+FPinProposedSyntax.falseStream
+Invalid colemma target
+
+    The postcondition `{false}` is not a declared
+    copredicate.
+
+    A colemma must establish a valid copredicate
+    over codata.
+
+    |
+100 | {-@ colemma falseStream :: Stream a -> {false} @-}
+    |                                        ^^^^^^^
+
+
+FPinProposedSyntax.hs:147:1: error:
+    The inferred type `{true}` is not a subtype of the expected
+    `{streamEq (SCons 0 xs) (SCons 1 xs)}`.
+
+    This obligation arises while checking the generated
+    finite-prefix proof for colemma `unequalHeads`.
+
+    |
+147 | unequalHeads _ = ()
+    | ^^^^^^^^^^^^^^^^^^^
+
+
+FPinProposedSyntax.hs:182:37: error:
+    Termination Error
+FPinProposedSyntax.falseProp
+No decreasing parameter
+
+    Recursive call operates on the codata witness `p`.
+
+    Structural descent through a non-well-founded
+    codata witness cannot justify termination.
+
+    |
+182 | falseProp _ _ (EqRefl1 _ xs ys p) = falseProp xs ys p
+    |                                     ^^^^^^^^^^^^^^^^^
+
+
+FPinProposedSyntax.hs:214:18: error:
+    Termination Error
+FPinProposedSyntax.sameArgFalse
+No decreasing parameter
+
+    Recursive call uses the unchanged argument `x`.
+
+    The `reflect` annotation requires a total definition.
+    The recursive call does not establish termination.
+
+    |
+214 | sameArgFalse x = sameArgFalse x
+    |                  ^^^^^^^^^^^^^^
+
+
+FPinProposedSyntax.hs:236:17: error:
+    Productivity Error
+FPinProposedSyntax.filterStream
+Unguarded recursive call
+
+    The recursive call in the `otherwise` branch is not
+    guarded by a constructor of codata type `Stream`.
+
+    This branch can perform infinitely many recursive calls
+    without producing an output constructor.
+
+    Every potentially infinite recursive path must
+    establish constructor productivity.
+
+    |
+236 |   | otherwise = filterStream p xs
+    |                 ^^^^^^^^^^^^^^^^^
+
+
+FPinProposedSyntax.hs:254:8: error:
+    Copredicate Error
+FPinProposedSyntax.badCopredicate
+Non-monotone recursive occurrence
+
+    The recursive occurrence of `badCopredicate` appears
+    under Boolean negation.
+
+    Recursive occurrences in copredicates must appear
+    exclusively in positive positions.
+
+    |
+254 |   not (badCopredicate xs)
+    |        ^^^^^^^^^^^^^^^^^
+
+
+FPinProposedSyntax.hs:279:29: error:
+    Termination Error
+FPinProposedSyntax.slength
+No decreasing parameter
+
+    Recursive call operates on the tail of potentially
+    infinite codata `StreamWithEmpty`.
+
+    The function is not guaranteed to terminate for arbitrary
+    codata inputs.
+
+    Non-terminating functions cannot be reflected
+    as total logical functions.
+
+    |
+279 | slength (SConsE _ xs) = 1 + slength xs
+    |                             ^^^^^^^^^^
+
+
+Note:
+mapFusion' is rejected because it depends on the invalid
+colemma falseStream. No secondary diagnostic is emitted;
+the originating error is reported at falseStream.
+
+FivesUp is expected to be accepted. Its unguarded calls
+decrease the supplied termination metric, while calls
+beneath SCons are checked for productivity.
+
+FPinProposedSyntax.hs:356:18: error:
+    Productivity Error
+FPinProposedSyntax.badMixed
+Unguarded recursive call
+
+    Recursive call to badMixed is not guarded by a
+    codata constructor.
+
+    Every recursive call in a corecursive definition
+    must be guarded by a codata constructor.
+
+    |
+356 | badMixed False = badMixed False
+    |                ^^^^^^^^^^^^^^^^^
+
+
+FPinProposedSyntax.hs:425:40: error:
+    Copredicate Error
+FPinProposedSyntax.implicationNegative
+Non-positive copredicate occurrence
+
+    Copredicate occurs negatively in the antecedent
+    of an implication.
+
+    Copredicate definitions must be positive in all
+    recursive copredicate occurrences.
+
+    |
+425 | implicationNegative p q = not (p) || q
+    |                               ^^^
+
+FPinProposedSyntax.hs: error:
+    Colemma Error
+FPinProposedSyntax.badImplicationConclusion
+Non-positive copredicate occurrence
+
+    The copredicate `allPos` occurs negatively in the
+    antecedent of an implication.
+
+    Copredicate occurrences in colemma postconditions
+    must appear exclusively in positive positions.
+
+    The implication:
+        allPos xs ==> allAtLeast 1 xs
+
+    cannot be lifted through the finite-prefix bridge
+    because its antecedent contains a negative
+    copredicate occurrence.
+
+
+FPinProposedSyntax.hs: error:
+    Colemma Error
+FPinProposedSyntax.badNegatedConclusion
+Non-positive copredicate occurrence
+
+    The copredicate `allPos` occurs under Boolean negation.
+
+    Copredicate occurrences in colemma postconditions
+    must appear exclusively in positive positions.
+
+    Negated copredicate occurrences cannot be
+    soundly transformed using the finite-prefix bridge.
+
+
+FPinProposedSyntax.hs: error:
+    Copredicate Error
+FPinProposedSyntax.badUnboundedExistential
+Non-continuous recursive occurrence
+
+    The copredicate `allPos` occurs under an unbounded
+    existential quantifier.
+
+    Unbounded existential quantification over recursive
+    copredicate occurrences is not permitted.
+
+    Different witnesses may satisfy successive finite
+    approximations without any single witness satisfying
+    the greatest-fixed-point property.
+
+    The finite-prefix bridge therefore cannot establish
+    the requested postcondition.
+
+
+Note:
+streamEq is expected to be accepted. It has two codata
+arguments, and its recursive occurrence is positive
+and continuous.
+
+allAtLeast is expected to be accepted. It has an ordinary
+parameter in addition to its codata argument. The
+generated prefix predicate must retain the ordinary
+parameter.
+
+upPosAndAtLeast is expected to be accepted. Its
+postcondition combines two copredicate applications
+using conjunction. Both occurrences are positive and
+continuous.
+
+upPosOrAtLeast is expected to be accepted. Its
+postcondition combines two copredicate applications
+using disjunction. Both occurrences are positive and
+continuous.
+
+conditionalUpPos is expected to be accepted. Its
+postcondition contains an ordinary antecedent and a
+copredicate in the consequent. The copredicate occurrence
+remains positive.
+
+assumedPositive is expected to be accepted. Its argument
+refinement uses an already-declared copredicate as an
+ordinary precondition. Argument refinements retain
+ordinary LiquidHaskell semantics and are not
+prefix-transformed.
+
+boundedExistential is expected to be accepted, provided
+the bounded existential is supported by the refinement
+syntax. Its existential witness range is finite, so the
+copredicate occurrence preserves continuity.
+
+The new colemma postcondition restrictions do not apply
+to ordinary argument refinements. Such refinements remain
+subject to the usual LiquidHaskell well-formedness and
+totality requirements.
