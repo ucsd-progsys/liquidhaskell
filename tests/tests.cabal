@@ -1006,6 +1006,7 @@ executable measure-pos
                     , List02
                     , List02Lib
                     , MeasureGadt
+                    , MeasureWildcards
                     , Ple00
                     , Ple01
                     , Ple1
@@ -1045,6 +1046,7 @@ executable measure-neg
                     , List00
                     , List01
                     , List02
+                    , MeasureWildcards
                     , Ple0
                     , Ple1
                     , Ple1Lib
