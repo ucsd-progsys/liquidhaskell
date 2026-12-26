@@ -69,7 +69,39 @@ makeHaskellAxioms :: GhcSrc -> Bare.Env -> Bare.TycEnv -> LogicMap -> GhcSpecSig
 -----------------------------------------------------------------------------------------------
 makeHaskellAxioms src env tycEnv lmap spSig spec = do
   let refDefs = getReflectDefs src spSig spec env
-  return (concatMap (makeAxioms env tycEnv lmap) refDefs)
+      inlineDicts (x, mbT, v, def)
+        | typeclass (getConfig env) = (x, mbT, v, inlineDictBinds (_giCbs src) def)
+        | otherwise                 = (x, mbT, v, def)
+  return (concatMap (makeAxioms env tycEnv lmap . inlineDicts) refDefs)
+
+-- | Inlines the top-level dictionaries that GHC builds from other dictionaries
+-- in the definition of a reflected function (#2849).
+--
+-- For instance, a function that uses @HasInt [Bool]@ refers to a binding like
+--
+-- > $dHasInt = $fHasIntList $fHasIntBool
+--
+-- The logic has symbols for the instance dictionaries @$fHasIntList@ and
+-- @$fHasIntBool@, but not for @$dHasInt@, so it is replaced with its
+-- definition.
+--
+-- Only used with @--typeclass@. Without it, the dictionaries are erased.
+inlineDictBinds :: Ghc.CoreProgram -> Ghc.CoreExpr -> Ghc.CoreExpr
+inlineDictBinds cbs e = Ghc.substExpr su e
+  where
+    dictBinds =
+      [ (d, rhs)
+      | Ghc.NonRec d rhs <- cbs
+      , Ghc.isDictId d
+      , not (Ghc.isDFunId d)
+      ]
+    -- The bindings are in dependency order, so a dictionary built from other
+    -- dictionaries of the module gets them inlined too.
+    su = L.foldl' (\s (d, rhs) -> Ghc.extendIdSubst s d (Ghc.substExpr s rhs))
+                  (Ghc.mkEmptySubst inScope)
+                  dictBinds
+    inScope = Ghc.mkInScopeSet $
+      foldr (Ghc.unionVarSet . Ghc.exprFreeVars . snd) (Ghc.exprFreeVars e) dictBinds
 
 -- | Makes the axiom of a reflected function, and the axioms of the local
 -- recursive functions that it defines (#2480).
