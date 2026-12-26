@@ -2,6 +2,17 @@
 
 ## Next
 
+- Without `--typeclass`, reject reflecting functions that pass class
+  dictionaries, as in `r = k (Nothing :: Maybe Int)` for a method `k`,
+  opaque-reflecting functions with class constraints, like `k`, and
+  specifications that use imported reflected functions with class constraints.
+  The imported reflected functions that use the dictionaries of classes lifted
+  with `--typeclass` are imported without their definitions. The logic drops
+  the dictionaries, so calls with different instances could be proved equal.
+  The dictionaries of embedded classes, like `Eq`, `Ord` and `Num`, are still
+  allowed
+  [#2443](https://github.com/ucsd-progsys/liquidhaskell/issues/2443)
+  [#2864](https://github.com/ucsd-progsys/liquidhaskell/pull/2864)
 - Flush stdout after the plugin prints, so that the `LIQUID: SAFE` line, the
   output of `--help` and `--version`, and the core dumps show up on Windows
   [#2854](https://github.com/ucsd-progsys/liquidhaskell/issues/2854)

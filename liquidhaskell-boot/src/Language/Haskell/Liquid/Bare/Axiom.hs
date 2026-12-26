@@ -8,7 +8,7 @@
 -- | This module contains the code that DOES reflection; i.e. converts Haskell
 --   definitions into refinements.
 
-module Language.Haskell.Liquid.Bare.Axiom ( makeHaskellAxioms, strengthenSpecWithMeasure, makeAssumeReflectAxioms, AxiomType(..) ) where
+module Language.Haskell.Liquid.Bare.Axiom ( makeHaskellAxioms, strengthenSpecWithMeasure, makeAssumeReflectAxioms, AxiomType(..), droppedDictParams, droppedDictMsg ) where
 
 import Prelude hiding (error)
 import Prelude hiding (mapM)
@@ -24,6 +24,7 @@ import Control.Monad.Trans.State.Lazy (runState, get, put)
 import qualified Language.Haskell.Liquid.Measure as Ms
 import qualified Language.Fixpoint.Types as F
 import qualified Liquid.GHC.API as Ghc
+import           GHC.Core.Predicate (classifyPredType, Pred(ClassPred), isEqualityClass, isIPClass)
 import qualified Language.Haskell.Liquid.GHC.Misc as GM
 import           Language.Haskell.Liquid.Types.RefType
 import           Language.Haskell.Liquid.Transforms.CoreToLogic
@@ -453,11 +454,14 @@ makeAssumeType cfg tce lmap dm sym mbT v def
     out   = rTypeSort tce $ ares at
     xArgs = F.EVar . fst <$> aargs at
     _msg  = unwords [showpp sym, showpp mbT]
-    le    = case runToLogicWithBoolBinds bbs tce lmap dm cfg mkErr (coreToLogic def') of
-              Right e -> e
-              Left  e -> Ex.throw e
+    le    = case droppedDicts τ def of
+              d : _ | not allowTC -> Ex.throw (droppedDictErr d)
+              _ -> case runToLogicWithBoolBinds bbs tce lmap dm cfg mkErr (coreToLogic def') of
+                Right e -> e
+                Left  e -> Ex.throw e
     ref        = F.Reft (F.vv_, F.PAtom F.Eq (F.EVar F.vv_) le)
     mkErr s    = ErrHMeas (sourcePosSrcSpan $ loc sym) (pprint $ val sym) (PJ.text s)
+    droppedDictErr d = ErrHMeas (sourcePosSrcSpan $ loc sym) (pprint $ val sym) (droppedDictMsg d) :: Error
     bbs        = filter isBoolBind xs
 
     -- rTypeSortExp produces monomorphic sorts from polymorphic types.
@@ -488,6 +492,64 @@ makeAssumeType cfg tce lmap dm sym mbT v def
     su         = F.mkSubst  $ zip (F.symbol     <$> xs) xArgs
                            ++ zip (simplesymbol <$> xs) xArgs
     xts        = [(F.symbol x, rTypeSortExp tce t) | (x, t) <- aargs at]
+
+-- | @droppedDicts t e@ gives the types of the class dictionaries that the
+-- definition @e@ of type @t@ uses, and that the logic drops when
+-- @--typeclass@ is off.
+--
+-- Dropping them can make different calls look equal in the logic, as in
+-- @k (Nothing :: Maybe Int) == k (Nothing :: Maybe Bool)@ (#2443). The
+-- dictionaries of embedded classes, implicit parameters like 'HasCallStack',
+-- and equalities are left out.
+--
+-- A dictionary is used if it is passed as an argument, or if it is a
+-- parameter in @t@ that @e@ doesn't bind, as in @r = k@, where GHC passes the
+-- dictionary of @r@ to @k@ without a lambda.
+droppedDicts :: Ghc.Type -> Ghc.CoreExpr -> [Ghc.Type]
+droppedDicts t e =
+  L.nubBy Ghc.eqType $ filter isDroppedDict $
+    map Ghc.exprType (go e) ++ drop (dictLams e) (dictParams t)
+  where
+    dictLams (Ghc.Lam x b)
+      | Ghc.isTyVar x = dictLams b
+      | Ghc.isPredTy (Ghc.varType x) = 1 + dictLams b
+    dictLams (Ghc.Tick _ b) = dictLams b
+    dictLams _ = 0 :: Int
+
+    go :: Ghc.CoreExpr -> [Ghc.CoreExpr]
+    go (Ghc.App f a)
+      | Ghc.Type _ <- a     = go f
+      | Ghc.Coercion _ <- a = go f
+      | otherwise           = a : go f ++ go a
+    go (Ghc.Lam _ b)        = go b
+    go (Ghc.Let b body)     = concatMap go (Ghc.rhssOfBind b) ++ go body
+    go (Ghc.Case s _ _ alts) = go s ++ concatMap go (Ghc.rhssOfAlts alts)
+    go (Ghc.Cast b _)       = go b
+    go (Ghc.Tick _ b)       = go b
+    go _                    = []
+
+-- | The dictionary parameters of a type that the logic drops when
+-- @--typeclass@ is off, as in @k :: C a => Maybe a -> Int@ (#2443).
+droppedDictParams :: Ghc.Type -> [Ghc.Type]
+droppedDictParams = filter isDroppedDict . dictParams
+
+dictParams :: Ghc.Type -> [Ghc.Type]
+dictParams =
+  takeWhile Ghc.isPredTy . map Ghc.irrelevantMult . fst . Ghc.splitFunTys . snd . Ghc.splitForAllTyCoVars
+
+-- | Whether the logic drops a dictionary of this type without @--typeclass@.
+-- The dictionaries of embedded classes, implicit parameters and equalities
+-- are kept out.
+isDroppedDict :: Ghc.Type -> Bool
+isDroppedDict ty = case classifyPredType ty of
+  ClassPred cls _ -> not (isEqualityClass cls || isIPClass cls || isEmbeddedDictType ty)
+  _               -> False
+
+droppedDictMsg :: Ghc.Type -> PJ.Doc
+droppedDictMsg d = PJ.vcat
+  [ PJ.text $ "It uses the dictionary of `" ++ GM.showPpr d ++ "`, which the logic drops without --typeclass."
+  , PJ.text "Add {-@ LIQUID \"--typeclass\" @-} to reflect it."
+  ]
 
 rTypeSortExp :: F.TCEmb Ghc.TyCon -> SpecType -> F.Sort
 rTypeSortExp tce = typeSort tce . Ghc.expandTypeSynonyms . toType False
