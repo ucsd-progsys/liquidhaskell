@@ -765,7 +765,9 @@ cErrToSpanned :: F.Tidy -> CError -> (GHC.SrcSpan, Doc)
 cErrToSpanned k CtxError{ctErr} = (pos ctErr, pprintTidy k ctErr)
 
 errToFCrash :: (CError, Maybe String) -> CError
-errToFCrash (ce, Just msg) = ce { ctErr = ErrOther (pos (ctErr ce)) (fixMessageDoc msg) }
+-- A message means that Liquid Fixpoint failed at the location of the
+-- constraint, which happens mostly when elaborating ill-sorted refinements.
+errToFCrash (ce, Just msg) = ce { ctErr = ErrFixRefinement (pos (ctErr ce)) (fixMessageDoc msg) }
 errToFCrash (ce, Nothing)  = ce { ctErr = tx $ ctErr ce}
   where
     tx (ErrSubType l m _ g t t') = ErrFCrash l m g t t'

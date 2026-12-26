@@ -103,7 +103,7 @@ makeTargetSpec :: Config
 makeTargetSpec cfg localVars lnameEnv lmap targetSrc bareSpec dependencies = do
   let targDiagnostics     = Bare.checkTargetSrc cfg bareSpec targetSrc
   let depsDiagnostics     = mapM (Bare.checkBareSpec . snd) legacyDependencies
-  let bareSpecDiagnostics = Bare.checkBareSpec bareSpec >> Bare.checkCtorSpecs bareSpec >> Bare.checkRatioEmbed bareSpec
+  let bareSpecDiagnostics = Bare.checkBareSpec bareSpec >> Bare.checkCtorSpecs bareSpec
   let stratDiagnostics   = Bare.checkStratTys bareSpec targetSrc
   case targDiagnostics >> depsDiagnostics >> bareSpecDiagnostics >> stratDiagnostics of
    Left d | noErrors d -> secondPhase [] (allWarnings d)

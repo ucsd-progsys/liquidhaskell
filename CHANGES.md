@@ -2,9 +2,10 @@
 
 ## Next
 
-- Reject embedding `Ratio` as anything other than `real`, as in
-  `{-@ embed Ratio * as int @-}`. `/` is real division in the logic, so
-  dividing `Rational` values failed with an internal `Uh oh` error
+- Report the failures of Liquid Fixpoint on ill-sorted refinements as errors
+  at the location of the code, instead of an internal `Uh oh` error. These
+  happen, for instance, with `/` on `Rational` when `Ratio` is embedded as
+  `int`, or with `/` on a type that has no numeric embedding, like `Centi`
   [#2807](https://github.com/ucsd-progsys/liquidhaskell/issues/2807)
   [#2856](https://github.com/ucsd-progsys/liquidhaskell/pull/2856)
 - Reject `qualif` annotations whose body is ill-sorted, as in
