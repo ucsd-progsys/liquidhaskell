@@ -6,6 +6,7 @@
 
 {-@ LIQUID "--ple"               @-}
 {-@ LIQUID "--reflection"        @-}
+{-@ LIQUID "--typeclass"         @-}
 {-@ LIQUID "--max-case-expand=4" @-}
 
 module CCDep where

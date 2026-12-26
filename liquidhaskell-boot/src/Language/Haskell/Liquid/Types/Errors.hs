@@ -484,6 +484,12 @@ data TError t =
                    } -- ^ 'ple' or 'automatic-instances' annotation in a module
                      --   that enables neither --ple-local nor --ple
 
+  | ErrDictSpec { pos :: !SrcSpan
+                , var :: !Doc
+                , fun :: !Doc
+                } -- ^ the specification of 'var' uses the reflected function
+                  --   'fun', which takes class dictionaries, without --typeclass
+
   | ErrPosTyCon { pos  :: SrcSpan
                 , tc   :: !Doc
                 , dc   :: !Doc
@@ -1121,6 +1127,14 @@ ppError' _ dCtx (ErrRewrite _ msg )
   = text "Rewrite error"
         $+$ dCtx
         $+$ nest 4 msg
+
+ppError' _ dCtx (ErrDictSpec _ v f)
+  = text "Cannot use" <+> ppTicks f <+> text "in the specification of" <+> ppTicks v
+        $+$ dCtx
+        $+$ nest 4 (vcat
+              [ text "It takes class dictionaries, which the logic drops without --typeclass."
+              , text "Add {-@ LIQUID \"--typeclass\" @-} to use it in specifications."
+              ])
 
 ppError' _ dCtx (ErrPleDisabled _ v)
   = text "PLE is not enabled for" <+> ppTicks v
