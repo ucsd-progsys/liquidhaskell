@@ -8,6 +8,16 @@
   `int`, or with `/` on a type that has no numeric embedding, like `Centi`
   [#2807](https://github.com/ucsd-progsys/liquidhaskell/issues/2807)
   [#2856](https://github.com/ucsd-progsys/liquidhaskell/pull/2856)
+- Flush stdout after the plugin prints, so that the `LIQUID: SAFE` line, the
+  output of `--help` and `--version`, and the core dumps show up on Windows
+  [#2854](https://github.com/ucsd-progsys/liquidhaskell/issues/2854)
+  [#2858](https://github.com/ucsd-progsys/liquidhaskell/pull/2858)
+- Fix a panic with `--typeclass` when a signature mentions a poly-kinded type
+  constructor, like a class `C a` with a method on `Proxy a` under `PolyKinds`.
+  The kind arguments were passed to GHC as visible arguments when elaborating
+  the signature
+  [#2443](https://github.com/ucsd-progsys/liquidhaskell/issues/2443)
+  [#2855](https://github.com/ucsd-progsys/liquidhaskell/pull/2855)
 - Reject `qualif` annotations whose body is ill-sorted, as in
   `{-@ qualif Bad(v:Int, x:Bool) { v > x } @-}`. Liquid Fixpoint ignored such
   qualifiers without any warning. Qualifiers with sort variables in their
