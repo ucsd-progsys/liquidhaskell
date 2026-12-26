@@ -531,6 +531,12 @@ data TError t =
                  , msg  :: !Doc
                  } -- ^ Bad {-@ ignore @-} annotation
 
+  | ErrFixRefinement { pos :: !SrcSpan
+                     , msg :: !Doc
+                     }
+  -- ^ Liquid Fixpoint failed on a refinement generated for the code at
+  -- 'pos', usually because the refinement is ill-sorted
+
   | ErrOther    { pos   :: SrcSpan
                 , msg   :: !Doc
                 } -- ^ Sigh. Other.
@@ -1075,6 +1081,13 @@ ppError' _ dCtx (ErrBadIgnore _ v msg)
   = (text "Cannot ignore" <+> ppTicks v)
         $+$ dCtx
         $+$ nest 4 msg
+
+ppError' _ dCtx (ErrFixRefinement _ msg)
+  = text "Cannot check the refinements generated for this code"
+        $+$ dCtx
+        $+$ nest 4 (text "This is usually a sort error, like `/` on a type embedded as `int`,"
+                    $+$ text "or arithmetic on a type without a numeric embedding:")
+        $+$ nest 8 msg
 
 ppError' _ dCtx (ErrOther _ s)
   = text "Uh oh."

@@ -2,6 +2,12 @@
 
 ## Next
 
+- Report the failures of Liquid Fixpoint on ill-sorted refinements as errors
+  at the location of the code, instead of an internal `Uh oh` error. These
+  happen, for instance, with `/` on `Rational` when `Ratio` is embedded as
+  `int`, or with `/` on a type that has no numeric embedding, like `Centi`
+  [#2807](https://github.com/ucsd-progsys/liquidhaskell/issues/2807)
+  [#2856](https://github.com/ucsd-progsys/liquidhaskell/pull/2856)
 - Flush stdout after the plugin prints, so that the `LIQUID: SAFE` line, the
   output of `--help` and `--version`, and the core dumps show up on Windows
   [#2854](https://github.com/ucsd-progsys/liquidhaskell/issues/2854)
