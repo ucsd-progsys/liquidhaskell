@@ -12,6 +12,7 @@
   The dictionaries of embedded classes, like `Eq`, `Ord` and `Num`, are still
   allowed
   [#2443](https://github.com/ucsd-progsys/liquidhaskell/issues/2443)
+  [#2864](https://github.com/ucsd-progsys/liquidhaskell/pull/2864)
 - Flush stdout after the plugin prints, so that the `LIQUID: SAFE` line, the
   output of `--help` and `--version`, and the core dumps show up on Windows
   [#2854](https://github.com/ucsd-progsys/liquidhaskell/issues/2854)
