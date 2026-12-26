@@ -682,6 +682,7 @@ executable errors
                     , T2704NoHint
                     , T2736
                     , T2737
+                    , T2836DataCon
                     , T773
                     , T774
                     , TerminationExprNum
@@ -2850,6 +2851,7 @@ executable typeclass-neg
                     , T2838ReflectLib
                     , T2443
                     , T2443PolyKinds
+                    , T2836
 
     build-depends:    base
                     , liquid-prelude

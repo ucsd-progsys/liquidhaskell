@@ -767,6 +767,7 @@ import GHC.Types.Name.Reader          as Ghc
     , greName
     , greInfo
     , greParent_maybe
+    , greRdrNames
     , isLocalGRE
     , lookupGRE
     , lookupGRE_Name
@@ -933,4 +934,4 @@ import GHC.Utils.Logger               as Ghc
     )
 import GHC.Utils.Outputable           as Ghc hiding ((<>))
 import GHC.Utils.Panic                as Ghc (panic, throwGhcException, throwGhcExceptionIO)
-import GHC.Utils.Misc                 as Ghc (lengthAtLeast)
+import GHC.Utils.Misc                 as Ghc (fuzzyLookup, lengthAtLeast)

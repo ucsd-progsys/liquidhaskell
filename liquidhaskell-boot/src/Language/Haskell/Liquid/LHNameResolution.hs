@@ -80,10 +80,10 @@ import           Data.Generics (extM)
 
 import qualified Data.HashSet                            as HS
 import qualified Data.HashMap.Strict                     as HM
-import           Data.List (find, isSuffixOf, nubBy, partition)
+import           Data.List (find, isSuffixOf, nub, nubBy, partition)
 import           Data.List.Extra (dropEnd)
 import qualified Data.Map as Map
-import           Data.Maybe (mapMaybe, maybeToList)
+import           Data.Maybe (isJust, mapMaybe, maybeToList)
 import qualified Data.Text                               as Text
 import qualified GHC.Types.Name.Occurrence
 
@@ -861,6 +861,34 @@ resolveLogicNames cfg thisModule env globalRdrEnv lmap0 localVars lnameEnv priva
 
     lookupLocalVar = GHC.lookupNameEnv (lvNames localVars) <=< getLHGHCName
 
+    -- | The names in the 'GlobalRdrEnv' that are close to the given symbol
+    -- and that could be used in the logic: data constructors, reflected
+    -- functions, names in the logic map, and class methods with
+    -- @--typeclass@. They are written as they are in scope, like @L.int@ with
+    -- @import qualified Lib as L@ (#2836).
+    greSuggestions :: Symbol -> [Symbol]
+    greSuggestions s =
+      map symbol $ nub $ GHC.fuzzyLookup (symbolString s)
+        [ (str, str)
+        | e <- GHC.globalRdrEnvElts globalRdrEnv
+        , isLogicGRE e
+        , rdr <- GHC.greRdrNames e
+        , let str = GHC.showPprUnsafe rdr
+        ]
+
+    isLogicGRE e =
+      case GHC.greInfo e of
+        GHC.IAmConLike _ -> True
+        GHC.Vanilla
+          | Just p <- GHC.greParent_maybe e -> typeclass cfg && isClassTyCon p
+          | otherwise ->
+              isJust (findReflection n)
+              || HM.member (symbol n) (lmSymDefs lmap0)
+              || HS.member (symbol n) depsInlinesAndDefines
+        _ -> False
+      where
+        n = GHC.greName e
+
     localVarToSymbol = F.symbol . GHC.occNameString . GHC.nameOccName . GHC.varName
 
     -- The first parameter is the name of the definition whose specification
@@ -890,7 +918,7 @@ resolveLogicNames cfg thisModule env globalRdrEnv lmap0 localVars lnameEnv priva
                       return $ makeLocalLHName s
                     | otherwise -> do
                         addError $
-                          errResolveWithHint desugaringHint alts "logic name" "Cannot resolve name" ls
+                          errResolveWithHint desugaringHint (greSuggestions s ++ alts) "logic name" "Cannot resolve name" ls
                         return $ makeLocalLHName s
           Right [(_, lhname, _)] -> pure lhname
           -- In case of multiple matches, we give precedence to locally defined

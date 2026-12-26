@@ -2,6 +2,12 @@
 
 ## Next
 
+- Suggest class methods, data constructors and reflected functions in scope
+  when a name in a specification cannot be resolved, written with the
+  qualifier they are in scope with, like `L.int` for a typo `L.it` with
+  `import qualified Lib as L`
+  [#2836](https://github.com/ucsd-progsys/liquidhaskell/issues/2836)
+  [#2862](https://github.com/ucsd-progsys/liquidhaskell/pull/2862)
 - Flush stdout after the plugin prints, so that the `LIQUID: SAFE` line, the
   output of `--help` and `--version`, and the core dumps show up on Windows
   [#2854](https://github.com/ucsd-progsys/liquidhaskell/issues/2854)
