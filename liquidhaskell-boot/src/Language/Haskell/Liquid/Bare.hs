@@ -645,30 +645,32 @@ addRatioEmbed env embs =
 --
 -- 'makeEmbeds' takes the union of the embeddings of the module and its
 -- dependencies, keeping the first one it finds for each type constructor
--- (the module's own spec comes first). A different embedding in a later
--- spec is dropped without a word, so this reports it, at the annotation
--- that is dropped.
+-- (the module's own spec comes first). Any different embedding in a later
+-- spec is dropped, so this reports it: one warning per type constructor, at
+-- the annotation in effect, listing every annotation it overrides.
+--
+-- Each spec has at most one embedding per type constructor, since its
+-- 'Ms.embeds' is a map keyed by the (located) name.
 embedConflictWarnings :: Bare.GHCTyLookupEnv -> [Ms.BareSpec] -> [Warning]
 embedConflictWarnings env specs =
-  [ mkWarning (GM.fSrcSpan c) $
-      text "Ignoring" <+> embedDoc tc e <+> text "because"
-        <+> embedDoc tc kept <+> text "from" <+> text (GM.showPpr (GM.fSrcSpan keptAt))
-        <+> text "is already in effect."
+  [ mkWarning (GM.fSrcSpan keptAt) $
+      text "This embed annotation overrides"
+        $+$ nest 2 (vcat
+              [ text "*" <+> embedDoc tc e <+> text "from" <+> text (GM.showPpr (GM.fSrcSpan c))
+              | (c, e) <- overridden
+              ])
   | (tc, (keptAt, kept) : others) <- M.toList byTyCon
-  , (c, e) <- others
-  , e /= kept
+  , let overridden = [ ce | ce@(_, e) <- others, e /= kept ]
+  , not (null overridden)
   ]
   where
-    -- Within one spec the last annotation wins, as in 'makeTyConEmbeds';
-    -- across specs the first one does, as in the union in 'makeEmbeds'.
+    -- The specs in the order 'makeEmbeds' takes their union, so the first
+    -- embedding of each type constructor is the one in effect.
     byTyCon = M.fromListWith (flip (++))
-      [ (tc, [ce])
+      [ (tc, [(c, e)])
       | spec <- specs
-      , (tc, ce) <- M.toList $ M.fromList
-          [ (tc, (c, e))
-          | (c, e) <- F.tceToList (Ms.embeds spec)
-          , Right tc <- [Bare.lookupGhcTyConLHName env c]
-          ]
+      , (c, e) <- F.tceToList (Ms.embeds spec)
+      , Right tc <- [Bare.lookupGhcTyConLHName env c]
       ]
     embedDoc tc (s, a) =
       text "`embed" <+> (text (GM.showPpr tc) <> args a) <+> text "as" <+> (F.pprint s <> text "`")
