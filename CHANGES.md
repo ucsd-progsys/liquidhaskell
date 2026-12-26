@@ -2,6 +2,12 @@
 
 ## Next
 
+- Allow reflecting functions with `--typeclass` when they use an instance
+  dictionary built from other instances, like `HasInt [Bool]` from
+  `HasInt a => HasInt [a]`. GHC binds such dictionaries at the top level, and
+  they are now inlined in the definition of the reflected function
+  [#2849](https://github.com/ucsd-progsys/liquidhaskell/issues/2849)
+  [#2861](https://github.com/ucsd-progsys/liquidhaskell/pull/2861)
 - Flush stdout after the plugin prints, so that the `LIQUID: SAFE` line, the
   output of `--help` and `--version`, and the core dumps show up on Windows
   [#2854](https://github.com/ucsd-progsys/liquidhaskell/issues/2854)
