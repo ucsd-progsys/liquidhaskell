@@ -2,6 +2,11 @@
 
 ## Next
 
+- Give each wildcard of a measure equation, as in `third (P _ _ z) = z`, its own
+  name. They shared one, so LiquidHaskell took the fields they stand for to be
+  equal: `{p:P | fa p == 2}`, on the first field, was accepted for `P 1 2 3`,
+  and fields of different types made it reject the constructor
+  [#2865](https://github.com/ucsd-progsys/liquidhaskell/pull/2865)
 - Report the failures of Liquid Fixpoint on ill-sorted refinements as errors
   at the location of the code, instead of an internal `Uh oh` error. These
   happen, for instance, with `/` on `Rational` when `Ratio` is embedded as
