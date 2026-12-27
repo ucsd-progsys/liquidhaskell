@@ -1703,8 +1703,10 @@ makeTycEnv1 env (tycEnv, datacons) coreToLg simplifier methodSpecSpans logicFunc
 -- the refinements with GHC.
 makeLogicFunctions :: Ms.MSpec SpecType Ghc.DataCon -> LogicFunctions
 makeLogicFunctions measures =
-  [ (lhNameToResolvedSymbol x, msSort m)
-  | (lx, m) <- M.toList (measMap measures)
+  [ (lhNameToResolvedSymbol x, t)
+  | (lx, t) <- [ (lx, msSort m) | (lx, m) <- M.toList (measMap measures) ]
+            -- Class measures, like @len@ (#2863)
+            ++ [ (lx, msSort m) | (lx, m) <- M.toList (cmeasMap measures) ]
   , let x = val lx
   , isLogicOnly x
   ]

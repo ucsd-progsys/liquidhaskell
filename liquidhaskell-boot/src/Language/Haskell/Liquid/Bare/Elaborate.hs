@@ -31,7 +31,7 @@ import           Language.Haskell.Liquid.Types.Errors
 import           Language.Haskell.Liquid.Types.RType
 import           Language.Haskell.Liquid.Types.RTypeOp
 import           Language.Haskell.Liquid.Types.RefType
-                                                ( ofType, toType )
+                                                ( ofType )
 import qualified Data.List                     as L
 import qualified Data.HashMap.Strict           as M
 import qualified Data.HashSet                  as S
@@ -41,6 +41,11 @@ import           Control.Monad                  ( forM )
 import           Data.Char                      ( isUpper )
 import           GHC.Types.Name.Occurrence
 import           GHC.Types.Id                   ( mkLocalId )
+import           GHC.Rename.HsType              ( rnHsSigType )
+import           GHC.Tc.Errors.Types            ( HsDocContext(TypeSigCtx) )
+import           GHC.Tc.Gen.HsType              ( tcHsSigType )
+import           GHC.Tc.Types.Origin            ( UserTypeCtxt(FunSigCtxt), ReportRedundantConstraints(NoRRC) )
+import           GHC.Types.Basic                ( TypeOrKind(TypeLevel) )
 import           GHC.Core.TyCon                 ( isVisibleTyConBinder )
 import           GHC.Tc.Utils.Env               ( tcExtendIdEnv )
 import qualified Liquid.GHC.API as Ghc
@@ -345,12 +350,14 @@ withLogicFunctions
   -> (SpecType -> TcRn SpecType)
   -> SpecType
   -> TcRn SpecType
-withLogicFunctions [] elaborate t = elaborate t
-withLogicFunctions fs elaborate t = do
+withLogicFunctions fs0 elaborate t = case filter ((`S.member` usedSymbols) . fst) fs0 of
+ [] -> elaborate t
+ fs -> do
   standIns <- forM fs $ \(x, ft) -> do
     u <- getUniqueM
     let n = mkInternalName u (mkVarOcc (F.symbolString (standInSymbol x))) noSrcSpan
-    pure (x, mkLocalId n ManyTy (logicFunctionType ft))
+    ty <- logicFunctionType n ft
+    pure (x, mkLocalId n ManyTy ty)
   let toStandIn = M.fromList [ (x, standInSymbol x) | (x, _) <- fs ]
       fromStandIn = M.fromList $
         [ (standInSymbol x, x) | (x, _) <- fs ] ++
@@ -359,16 +366,20 @@ withLogicFunctions fs elaborate t = do
           elaborate (substSymbols toStandIn t)
   pure (substSymbols fromStandIn t')
  where
+  usedSymbols = foldReft False (\_ r xs -> F.syms r `S.union` xs) S.empty t
   -- Starting with a lowercase letter, the stand-in is not taken to be
   -- qualified, and it cannot be the name of a local binder in a refinement.
   standInSymbol = F.mappendSym "logic$"
   substSymbols m = fmap (F.substa (\x -> M.lookupDefault x x m))
-  -- 'toType' quantifies type variables visibly, as in @forall a -> t@, so GHC
-  -- would take the first argument of a polymorphic function to be a type.
-  -- Quantify them invisibly instead, as in @forall a. t@.
-  logicFunctionType ft =
-    let (tvs, body) = splitForAllTyCoVars (toType False ft)
-     in mkSpecForAllTys tvs body
+  -- GHC renames and kind-checks the type of the function, as it does with the
+  -- types of the wired-in functions. Building the type with 'toType' instead
+  -- gives kind @*@ to all the type variables, and the same unique (see
+  -- 'GM.stringTyVar'), which breaks types like @forall f a. f a -> Int@ of the
+  -- class measure @len@ (#2863).
+  logicFunctionType n ft = discardConstraints $ do
+    let sig = noLocA $ HsSig noExtField (HsOuterImplicit noExtField) (specTypeToLHsType ft)
+    (sig', _) <- rnHsSigType (TypeSigCtx []) TypeLevel sig
+    tcHsSigType (FunSigCtxt n NoRRC) sig'
 
 elaborateSpecType'
   :: (CoreExpr -> SpecType -> TcRn ())
