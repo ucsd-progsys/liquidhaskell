@@ -1623,6 +1623,7 @@ executable unit-pos-2
                     , LambdaEvalTiny
                     , LazyWhere1
                     , LazyWhere
+                    , T2854LazySig
                     , Lets
                     , Lex
                     , ListAnf

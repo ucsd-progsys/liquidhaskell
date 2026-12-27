@@ -2,10 +2,6 @@
 
 ## Next
 
-- Warn when a lazy variable has a signature, since its refinements are neither
-  checked against its definition nor assumed where it is used, and document it
-  [#2854](https://github.com/ucsd-progsys/liquidhaskell/issues/2854)
-  [#2868](https://github.com/ucsd-progsys/liquidhaskell/pull/2868)
 - Suggest class methods, data constructors and reflected functions in scope
   when a name in a specification cannot be resolved, written with the
   qualifier they are in scope with, like `L.int` for a typo `L.it`, or for
@@ -27,6 +23,10 @@
   output of `--help` and `--version`, and the core dumps show up on Windows
   [#2854](https://github.com/ucsd-progsys/liquidhaskell/issues/2854)
   [#2858](https://github.com/ucsd-progsys/liquidhaskell/pull/2858)
+- Warn when a lazy variable has a signature, since its refinements are neither
+  checked against its definition nor assumed where it is used, and document it
+  [#2854](https://github.com/ucsd-progsys/liquidhaskell/issues/2854)
+  [#2868](https://github.com/ucsd-progsys/liquidhaskell/pull/2868)
 - Fix a panic with `--typeclass` when a signature mentions a poly-kinded type
   constructor, like a class `C a` with a method on `Proxy a` under `PolyKinds`.
   The kind arguments were passed to GHC as visible arguments when elaborating
