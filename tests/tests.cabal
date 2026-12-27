@@ -2811,6 +2811,7 @@ executable typeclass-pos
                     , T2838ReflectLib
                     , T2443
                     , T2443PolyKinds
+                    , T2870
 
     build-depends:    base
                     , liquid-prelude
@@ -2857,6 +2858,7 @@ executable typeclass-neg
                     , T2443PolyKinds
                     , T2836
                     , T2836Unqualified
+                    , T2870
 
     build-depends:    base
                     , liquid-prelude
