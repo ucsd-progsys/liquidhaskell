@@ -2811,6 +2811,7 @@ executable typeclass-pos
                     , T2443
                     , T2443PolyKinds
                     , T2849
+                    , T2849Import
 
     build-depends:    base
                     , liquid-prelude
