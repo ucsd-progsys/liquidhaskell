@@ -8,6 +8,17 @@
   `import qualified Lib as L`
   [#2836](https://github.com/ucsd-progsys/liquidhaskell/issues/2836)
   [#2862](https://github.com/ucsd-progsys/liquidhaskell/pull/2862)
+- Give each wildcard of a measure equation, as in `third (P _ _ z) = z`, its own
+  name. They shared one, so LiquidHaskell took the fields they stand for to be
+  equal: `{p:P | fa p == 2}`, on the first field, was accepted for `P 1 2 3`,
+  and fields of different types made it reject the constructor
+  [#2865](https://github.com/ucsd-progsys/liquidhaskell/pull/2865)
+- Report the failures of Liquid Fixpoint on ill-sorted refinements as errors
+  at the location of the code, instead of an internal `Uh oh` error. These
+  happen, for instance, with `/` on `Rational` when `Ratio` is embedded as
+  `int`, or with `/` on a type that has no numeric embedding, like `Centi`
+  [#2807](https://github.com/ucsd-progsys/liquidhaskell/issues/2807)
+  [#2856](https://github.com/ucsd-progsys/liquidhaskell/pull/2856)
 - Flush stdout after the plugin prints, so that the `LIQUID: SAFE` line, the
   output of `--help` and `--version`, and the core dumps show up on Windows
   [#2854](https://github.com/ucsd-progsys/liquidhaskell/issues/2854)

@@ -682,6 +682,7 @@ executable errors
                     , T2704NoHint
                     , T2736
                     , T2737
+                    , T2807EmbedIntDiv
                     , T2836DataCon
                     , T773
                     , T774
@@ -1007,6 +1008,7 @@ executable measure-pos
                     , List02
                     , List02Lib
                     , MeasureGadt
+                    , MeasureWildcards
                     , Ple00
                     , Ple01
                     , Ple1
@@ -1046,6 +1048,7 @@ executable measure-neg
                     , List00
                     , List01
                     , List02
+                    , MeasureWildcards
                     , Ple0
                     , Ple1
                     , Ple1Lib
@@ -1800,6 +1803,7 @@ executable unit-pos-3
                     , T2807_2
                     , T2807NoPrelude
                     , T2807_3
+                    , T2807EmbedInt
                     , T385
                     , T531
                     , T595a
