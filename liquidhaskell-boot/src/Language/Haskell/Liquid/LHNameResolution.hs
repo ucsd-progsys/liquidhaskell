@@ -864,51 +864,6 @@ resolveLogicNames cfg dflags thisModule env globalRdrEnv lmap0 localVars lnameEn
 
     lookupLocalVar = GHC.lookupNameEnv (lvNames localVars) <=< getLHGHCName
 
-    -- | The names in the 'GlobalRdrEnv' that are close to the given symbol
-    -- and that could be used in the logic: data constructors, reflected
-    -- functions, names in the logic map, and class methods with
-    -- @--typeclass@. They are the suggestions that GHC would give, written as
-    -- they are in scope, like @L.int@ for @L.it@ or for @it@ with
-    -- @import qualified Lib as L@ (#2836).
-    greSuggestions :: Symbol -> [Symbol]
-    greSuggestions s =
-      map (symbol . similarNameString) $
-        GHC.similarNameSuggestions
-          (GHC.LF GHC.WL_Anything GHC.WL_Global)
-          dflags
-          logicRdrEnv
-          GHC.emptyLocalRdrEnv
-          (symbolRdrName s)
-
-    logicRdrEnv =
-      GHC.mkGlobalRdrEnv $ filter isLogicGRE $ GHC.globalRdrEnvElts globalRdrEnv
-
-    similarNameString = \case
-      GHC.SimilarName n -> GHC.showPpr dflags n
-      GHC.SimilarRdrName rdr _ -> GHC.showPpr dflags rdr
-
-    symbolRdrName s =
-      let m = LH.takeModuleNames s
-          n = symbolString (LH.dropModuleNames s)
-          ns = case n of
-            c : _ | Char.isUpper c -> GHC.dataName
-            _ -> GHC.Types.Name.Occurrence.varName
-          occ = GHC.mkOccName ns n
-       in if m == "" then GHC.mkRdrUnqual occ else GHC.mkRdrQual (GHC.mkModuleName (symbolString m)) occ
-
-    isLogicGRE e =
-      case GHC.greInfo e of
-        GHC.IAmConLike _ -> True
-        GHC.Vanilla
-          | Just p <- GHC.greParent_maybe e -> typeclass cfg && isClassTyCon p
-          | otherwise ->
-              isJust (findReflection n)
-              || HM.member (symbol n) (lmSymDefs lmap0)
-              || HS.member (symbol n) depsInlinesAndDefines
-        _ -> False
-      where
-        n = GHC.greName e
-
     localVarToSymbol = F.symbol . GHC.occNameString . GHC.nameOccName . GHC.varName
 
     -- The first parameter is the name of the definition whose specification
@@ -938,7 +893,12 @@ resolveLogicNames cfg dflags thisModule env globalRdrEnv lmap0 localVars lnameEn
                       return $ makeLocalLHName s
                     | otherwise -> do
                         addError $
-                          errResolveWithHint desugaringHint (greSuggestions s ++ alts) "logic name" "Cannot resolve name" ls
+                          errResolveWithHint
+                            desugaringHint
+                            (greSuggestions cfg dflags globalRdrEnv lmap0 lnameEnv depsInlinesAndDefines s ++ alts)
+                            "logic name"
+                            "Cannot resolve name"
+                            ls
                         return $ makeLocalLHName s
           Right [(_, lhname, _)] -> pure lhname
           -- In case of multiple matches, we give precedence to locally defined
@@ -1021,7 +981,7 @@ resolveLogicNames cfg dflags thisModule env globalRdrEnv lmap0 localVars lnameEn
         [e]
           | GHC.Vanilla <- GHC.greInfo e
           , Just pName <- GHC.greParent_maybe e
-          , isClassTyCon pName ->
+          , isClassTyCon globalRdrEnv pName ->
             Just $ do
               let n = GHC.greName e
               -- Do not register the class selector as reflected: typeclass
@@ -1037,19 +997,6 @@ resolveLogicNames cfg dflags thisModule env globalRdrEnv lmap0 localVars lnameEn
               return lhName
         _ -> Nothing
 
-    -- The parent is looked up by its 'Name', since it might be in scope only
-    -- with a qualifier, as in @import qualified M as Q@ (#2832).
-    isClassTyCon parentName =
-      case GHC.lookupGRE_Name globalRdrEnv parentName of
-        Just parentGre ->
-          case GHC.greInfo parentGre of
-            GHC.IAmTyCon GHC.ClassFlavour -> True
-            _ -> False
-        -- The class is not in scope, as in @import M (method)@. Then the
-        -- parent of a variable can only be a class, since fields and data
-        -- constructors have their own 'GREInfo'.
-        Nothing -> True
-
     -- Resolves names of reflected functions or names in the logic map
     --
     -- Names of reflected functions are resolved here because, to be in scope,
@@ -1060,7 +1007,7 @@ resolveLogicNames cfg dflags thisModule env globalRdrEnv lmap0 localVars lnameEn
       let gres =
             GHC.lookupGRE globalRdrEnv $
             mkLookupGRE (LHVarName LHAnyModuleNameF) (val s)
-          refls = mapMaybe (findReflection . GHC.greName) gres
+          refls = mapMaybe (findReflection lnameEnv . GHC.greName) gres
       case refls of
         [lhName] -> Just $ return lhName
         _ | HS.member s privateReflectNames
@@ -1090,8 +1037,80 @@ resolveLogicNames cfg dflags thisModule env globalRdrEnv lmap0 localVars lnameEn
                  )
               return $ makeLocalLHName $ val s
 
-    findReflection :: GHC.Name -> Maybe LHName
-    findReflection n = GHC.lookupNameEnv (lneReflected lnameEnv) n
+findReflection :: LogicNameEnv -> GHC.Name -> Maybe LHName
+findReflection lnameEnv n = GHC.lookupNameEnv (lneReflected lnameEnv) n
+
+-- | The 'Name' is a class type constructor.
+--
+-- Precondition: Call only when it is the parent of a GRE element with 'GREInfo' 'Vanilla',
+-- which is the case for class methods.
+isClassTyCon :: GHC.GlobalRdrEnv -> GHC.Name -> Bool
+isClassTyCon globalRdrEnv name =
+    case GHC.lookupGRE_Name globalRdrEnv name of
+      Just parentGre ->
+        case GHC.greInfo parentGre of
+          GHC.IAmTyCon GHC.ClassFlavour -> True
+          _ -> False
+      -- The class is not in scope, as in @import M (method)@. Then the
+      -- parent of a variable can only be a class, since fields and data
+      -- constructors have their own 'GREInfo'.
+      Nothing -> True
+
+-- | The names in the 'GlobalRdrEnv' that are close to the given symbol
+-- and that could be used in the logic: data constructors, reflected
+-- functions, names in the logic map, and class methods with
+-- @--typeclass@. They are the suggestions that GHC would give, written as
+-- they are in scope, like @L.int@ for @L.it@ or for @it@ with
+-- @import qualified Lib as L@ (#2836).
+greSuggestions
+  :: Config
+  -> GHC.DynFlags
+  -> GHC.GlobalRdrEnv
+  -> LogicMap
+  -> LogicNameEnv
+  -> HS.HashSet Symbol
+  -> Symbol
+  -> [Symbol]
+greSuggestions cfg dflags globalRdrEnv lmap0 lnameEnv depsInlinesAndDefines s0 =
+    map (symbol . similarNameString) $
+      GHC.similarNameSuggestions
+        (GHC.LF GHC.WL_Anything GHC.WL_Global)
+        dflags
+        logicRdrEnv
+        GHC.emptyLocalRdrEnv
+        (symbolRdrName s0)
+  where
+    logicRdrEnv =
+      GHC.mkGlobalRdrEnv $ filter isLogicGRE $ GHC.globalRdrEnvElts globalRdrEnv
+
+    similarNameString = \case
+      GHC.SimilarName n -> GHC.showPpr dflags n
+      GHC.SimilarRdrName rdr _ -> GHC.showPpr dflags rdr
+
+    symbolRdrName s =
+      let m = LH.takeModuleNames s
+          n = symbolString (LH.dropModuleNames s)
+          ns = case n of
+            c : _ | Char.isUpper c -> GHC.dataName
+            _ -> GHC.Types.Name.Occurrence.varName
+          occ = GHC.mkOccName ns n
+       in if m == "" then
+            GHC.mkRdrUnqual occ
+          else
+            GHC.mkRdrQual (GHC.mkModuleName (symbolString m)) occ
+
+    isLogicGRE e =
+      case GHC.greInfo e of
+        GHC.IAmConLike _ -> True
+        GHC.Vanilla
+          | Just p <- GHC.greParent_maybe e -> typeclass cfg && isClassTyCon globalRdrEnv p
+          | otherwise ->
+              isJust (findReflection lnameEnv n)
+              || HM.member (symbol n) (lmSymDefs lmap0)
+              || HS.member (symbol n) depsInlinesAndDefines
+        _ -> False
+      where
+        n = GHC.greName e
 
 mapMeasureNamesM :: Monad m => (Located LHName -> m (Located LHName)) -> MeasureV v ty ctor -> m (MeasureV v ty ctor)
 mapMeasureNamesM f m = do
