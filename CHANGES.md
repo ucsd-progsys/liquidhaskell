@@ -5,6 +5,7 @@
 - Warn when a lazy variable has a signature, since its refinements are neither
   checked against its definition nor assumed where it is used, and document it
   [#2854](https://github.com/ucsd-progsys/liquidhaskell/issues/2854)
+  [#2868](https://github.com/ucsd-progsys/liquidhaskell/pull/2868)
 - Give each wildcard of a measure equation, as in `third (P _ _ z) = z`, its own
   name. They shared one, so LiquidHaskell took the fields they stand for to be
   equal: `{p:P | fa p == 2}`, on the first field, was accepted for `P 1 2 3`,
