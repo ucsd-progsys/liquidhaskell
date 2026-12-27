@@ -7,6 +7,7 @@
   that Liquid Haskell gives them, `x##1`, `x##2`, ..., were all named `x` when
   elaborating the refinement with GHC, so the last one shadowed the others
   [#2870](https://github.com/ucsd-progsys/liquidhaskell/issues/2870)
+  [#2871](https://github.com/ucsd-progsys/liquidhaskell/pull/2871)
 - Suggest class methods, data constructors and reflected functions in scope
   when a name in a specification cannot be resolved, written with the
   qualifier they are in scope with, like `L.int` for a typo `L.it`, or for
