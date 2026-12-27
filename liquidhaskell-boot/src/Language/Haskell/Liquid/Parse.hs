@@ -1482,7 +1482,9 @@ measureDefP ns bodyP
        (c, xs) <- measurePatP
        reservedOp "="
        body    <- bodyP
-       let xs'  = symbol . val <$> xs
+       -- Every wildcard is a field of its own: sharing one name would make
+       -- the fields they stand for equal.
+       xs'     <- mapM (\x -> if val x == "_" then dummyBindP else pure (val x)) xs
        return   $ Def mname c Nothing ((, Nothing) <$> xs') body
 
 measurePatP :: Parser (Located LHName, [LocSymbol])
