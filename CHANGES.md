@@ -9,6 +9,12 @@
   import. Such a variable now hides the function, which can still be used with a
   qualified name, as in `P.rem y 2` after `import qualified Prelude as P`
   [#2867](https://github.com/ucsd-progsys/liquidhaskell/pull/2867)
+- Suggest class methods, data constructors and reflected functions in scope
+  when a name in a specification cannot be resolved, written with the
+  qualifier they are in scope with, like `L.int` for a typo `L.it`, or for
+  `it`, with `import qualified Lib as L`
+  [#2836](https://github.com/ucsd-progsys/liquidhaskell/issues/2836)
+  [#2862](https://github.com/ucsd-progsys/liquidhaskell/pull/2862)
 - Give each wildcard of a measure equation, as in `third (P _ _ z) = z`, its own
   name. They shared one, so LiquidHaskell took the fields they stand for to be
   equal: `{p:P | fa p == 2}`, on the first field, was accepted for `P 1 2 3`,
