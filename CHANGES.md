@@ -8,6 +8,7 @@
   Refinements mentioning a parameter named `rem` were rejected, even without any
   import. Such a variable now hides the function, which can still be used with a
   qualified name, as in `P.rem y 2` after `import qualified Prelude as P`
+  [#2867](https://github.com/ucsd-progsys/liquidhaskell/pull/2867)
 - Give each wildcard of a measure equation, as in `third (P _ _ z) = z`, its own
   name. They shared one, so LiquidHaskell took the fields they stand for to be
   equal: `{p:P | fa p == 2}`, on the first field, was accepted for `P 1 2 3`,
