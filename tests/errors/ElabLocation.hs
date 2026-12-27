@@ -3,7 +3,8 @@
 --   is compared against '0' which appears in the refinement for '/'.)
 --   ('Ratio' is embedded as real by default, so it no longer shows this.)
 
-{-@ LIQUID "--expect-error-containing=ElabLocation.hs:15:14" @-}
+{-@ LIQUID "--expect-error-containing=Cannot check the refinements generated for this code" @-}
+{-@ LIQUID "--expect-error-containing=ElabLocation.hs:16:14" @-}
 
 module ElabLocation where
 
