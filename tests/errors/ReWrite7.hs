@@ -1,4 +1,4 @@
-{-@ LIQUID "--expect-error-containing=Could not generate any rewrites from equality" @-}
+{-@ LIQUID "--expect-error-containing=The variable y cannot be instantiated: it does not occur in the lemma" @-}
 module ReWrite7 where
 {-@ LIQUID "--reflection" @-}
 {-@ LIQUID "--ple" @-}
@@ -8,10 +8,12 @@ f :: [Int] -> Bool
 f []      = True
 f (x:xs) = f xs
 
--- Reject both sides with free vars
+{-@ reflect g @-}
+g :: [Int] -> Bool
+g _ = False
+
+-- Reject variables that occur in no component
 {-@ rewrite bad @-}
-{-@ bad :: x : [Int] -> y : [Int] -> { f x = f y } @-}
+{-@ bad :: x : [Int] -> y : [Int] -> { f x = g x } @-}
 bad :: [Int] -> [Int] -> ()
-bad [] []        = ()
-bad (x:xs) ys    = bad xs ys
-bad []    (y:ys) = bad [] ys
+bad _ _ = ()

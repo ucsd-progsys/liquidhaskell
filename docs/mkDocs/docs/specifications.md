@@ -776,24 +776,128 @@ You can also annotate a function as being a global rewrite rule by using the
           -> { xs ++ (ys ++ zs) == (xs ++ ys) ++ zs } @-}
 ```
 
+### Lemmas with side conditions
+
+A rewrite rule can have hypotheses and a conclusion that is not an equality.
+
+``` haskell
+{-@ rewrite memberSub @-}
+{-@ memberSub :: x:Int -> m0:[Int] -> m1:[Int]
+      -> { member x m0 => subsetOf m0 m1 => member x m1 } @-}
+
+{-@ proof :: x:Int -> m0:[Int] -> m1:[Int]
+      -> {v:() | member x m0 && subsetOf m0 m1} -> {member x m1} @-}
+proof _ _ _ _ = ()
+```
+
+([full test](https://github.com/ucsd-progsys/liquidhaskell/blob/develop/tests/pos/ReWriteSide1.hs))
+
+The result refinement of a rewrite has the shape
+
+    bexp := bexp => bexp | e <=> e | bexp && bexp | e == e | e
+
+where each `e` is a *component*: an expression that is not itself a `==`, `<=>`,
+`=>` or `&&`. For example, `a || b` and `not (p x)` are components, and the
+sides of an equality may contain different variables (`f x == g y`)
+([test](https://github.com/ucsd-progsys/liquidhaskell/blob/develop/tests/pos/ReWrite11.hs)).
+
+Conjunctions in hypotheses and conclusions are split, so the lemma
+`p x && q x => q x && r x` proves `r x` from `p x && q x`
+([test](https://github.com/ucsd-progsys/liquidhaskell/blob/develop/tests/pos/ReWriteSide7.hs)).
+
+The variables of a lemma are instantiated by matching its components against
+*candidate* expressions found in the goal, in the hypotheses and in the
+equalities PLE discovers. Several components can be matched by different
+candidates.
+
+In `p x => q x y => r y => s x y`, the hypotheses `p x`, `q x y` and `r y` are
+three separate assumptions, and the goal `s x y` is proved
+([test](https://github.com/ucsd-progsys/liquidhaskell/blob/develop/tests/pos/ReWriteSide8.hs)).
+A lemma can also be completed with candidates from several constraints that
+share them
+([test](https://github.com/ucsd-progsys/liquidhaskell/blob/develop/tests/pos/ReWriteSide5.hs)),
+and the conclusion of an instantiated lemma is itself a candidate. With
+`memberSub` above, `member x m0`, `subsetOf m0 m1` and `subsetOf m1 m2` prove
+`member x m2` by using the lemma twice
+([test](https://github.com/ucsd-progsys/liquidhaskell/blob/develop/tests/pos/ReWriteSide2.hs)).
+
+Candidates are matched according to their *polarity*. The hypotheses of a lemma
+match assumptions and its conclusion matches goals. The lemma is used backwards
+on a goal, where its hypotheses become new candidates that must be proved, and
+forwards on an assumption, where its conclusion becomes a new candidate. The
+sides of an equality match in either direction. Using the lemma in the wrong
+direction does not prove anything: with `p x => q x`, the assumption `q x` does
+not prove the goal `p x`
+([test](https://github.com/ucsd-progsys/liquidhaskell/blob/develop/tests/neg/ReWriteSide4.hs)),
+and the lemma is not used if the hypothesis does not hold
+([test](https://github.com/ucsd-progsys/liquidhaskell/blob/develop/tests/neg/ReWriteSide5.hs),
+[test](https://github.com/ucsd-progsys/liquidhaskell/blob/develop/tests/neg/ReWriteSide3.hs)).
+
+An instantiated equality rewrites an expression only once its hypotheses are
+valid, and PLE retries the rewrite when new facts become available. In
+
+``` haskell
+{-@ rewrite mkLemma @-}
+{-@ assume mkLemma :: x:Int -> m:[Int] -> { x > 0 => mk x m == cons' x m } @-}
+
+{-@ proof :: a:{Int | a > 0} -> m:[Int] -> {hd (mk (inc a) m) == inc a} @-}
+```
+
+the hypothesis `inc a > 0` is valid only after PLE unfolds `inc`
+([full test](https://github.com/ucsd-progsys/liquidhaskell/blob/develop/tests/pos/ReWriteSide6.hs)).
+An equality lemma with side conditions is shown in
+[this test](https://github.com/ucsd-progsys/liquidhaskell/blob/develop/tests/pos/ReWriteSide3.hs).
+
+Malformed lemmas are reported as errors:
+
+* an equality side that contains a top-level `==`, `<=>`, `=>` or `&&`, such as
+  `{ (f x == f y) == z }`
+  ([test](https://github.com/ucsd-progsys/liquidhaskell/blob/develop/tests/errors/ReWrite9.hs)),
+  `{ (p x && q y) = f y }`
+  ([test](https://github.com/ucsd-progsys/liquidhaskell/blob/develop/tests/errors/ReWrite11.hs)) or
+  `{ (p x => q x) <=> f y }`
+  ([test](https://github.com/ucsd-progsys/liquidhaskell/blob/develop/tests/errors/ReWrite12.hs));
+* a variable that occurs in no component, such as `y` in `{ f x = g x }`
+  ([test](https://github.com/ucsd-progsys/liquidhaskell/blob/develop/tests/errors/ReWrite7.hs)) or in
+  `{ p x => q x }`
+  ([test](https://github.com/ucsd-progsys/liquidhaskell/blob/develop/tests/errors/ReWrite13.hs));
+* a variable that only occurs as a component by itself, such as in
+  `xs` in `{ xs = ys ++ [] }`
+  ([test](https://github.com/ucsd-progsys/liquidhaskell/blob/develop/tests/errors/ReWrite8.hs)) or
+  `{ x = y }`
+  ([test](https://github.com/ucsd-progsys/liquidhaskell/blob/develop/tests/errors/ReWrite14.hs)),
+  since a bare variable would match every candidate.
+
 ## Limitations
 
-Currently, rewriting does not work if the equality that uses the rewrite rule
-includes parameters that contain inner refinements ([test](https://github.com/ucsd-progsys/liquidhaskell/blob/develop/tests/errors/ReWrite5.hs)).
+Rewriting does not work if the lemma has parameters that contain inner
+refinements, since the refinement of the elements cannot be checked as a
+hypothesis. In the following, `xs` is a list of integers greater than 5
+([test](https://github.com/ucsd-progsys/liquidhaskell/blob/develop/tests/errors/ReWrite5.hs)):
 
-Rewriting works by pattern-matching expressions to determine if there is a
-variable substitution that would allow it to match against either side of a
-rewrite rule. If so, that substitution is applied to the opposite side and the
-corresponding equality is generated. If one side of the equality contains any
-parameters that are not bound on the other side, it will not be possible to
-generate a rewrite in that direction, because those variables cannot be
-instantiated. Likewise, if there are free variables on both sides of an
-equality, no rewrite can be generated at all ([test](https://github.com/ucsd-progsys/liquidhaskell/blob/develop/tests/errors/ReWrite7.hs)).
+``` haskell
+{-@ rw :: xs : [{ v: Int | v > 5 }] -> { filter lt5 xs = [] } @-}
+```
 
-It's possible in theory for rewriting rules to diverge. We have a simple check 
-to ensure that rewriting rules that will always diverge do not get instantiated. 
-However, it's possible that applying a combination of rewrite rules could cause
-divergence.
+On the other hand, this is fine:
+
+``` haskell
+{-@ rw2 :: {xs:[Int] | len xs == 5} -> { filter lt5 xs <= 5 } @-}
+```
+
+Rewriting works by pattern-matching candidate expressions against the
+components of a lemma. Every quantified variable must occur in a component that
+is not just a variable, otherwise the lemma could never be instantiated and an
+error is reported.
+Only candidates that PLE finds are matched, so a lemma whose variables are
+determined only by an expression that never shows up in the constraint is not
+used.
+
+Lemma application chains are kept from diverging by checking the existence of
+ordering constraints for every path that is explored
+(as in [REST](https://github.com/zgrannan/rest]). For example,
+`{ f x = g (S (S x)) }` does not loop ([test](https://github.com/ucsd-progsys/liquidhaskell/blob/develop/tests/pos/ReWrite10.hs)).
+
 
 ## Formal Grammar of Refinement Predicates
 
