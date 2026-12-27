@@ -677,6 +677,7 @@ executable errors
                     , T2346
                     , T2443NoTypeclass
                     , T2443Opaque
+                    , T2443EtaReduced
                     , T2650
                     , T2704
                     , T2704Assume
@@ -2855,11 +2856,11 @@ executable typeclass-neg
                     , T2838Lib
                     , T2838Reflect
                     , T2838ReflectLib
+                    , T2443
+                    , T2443PolyKinds
                     , T2443Import
                     , T2443ImportLib
                     , T2443Spec
-                    , T2443
-                    , T2443PolyKinds
                     , T2836
                     , T2836Unqualified
 

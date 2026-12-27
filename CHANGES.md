@@ -2,17 +2,6 @@
 
 ## Next
 
-- Without `--typeclass`, reject reflecting functions that pass class
-  dictionaries, as in `r = k (Nothing :: Maybe Int)` for a method `k`,
-  opaque-reflecting functions with class constraints, like `k`, and
-  specifications that use imported reflected functions with class constraints.
-  The imported reflected functions that use the dictionaries of classes lifted
-  with `--typeclass` are imported without their definitions. The logic drops
-  the dictionaries, so calls with different instances could be proved equal.
-  The dictionaries of embedded classes, like `Eq`, `Ord` and `Num`, are still
-  allowed
-  [#2443](https://github.com/ucsd-progsys/liquidhaskell/issues/2443)
-  [#2864](https://github.com/ucsd-progsys/liquidhaskell/pull/2864)
 - Suggest class methods, data constructors and reflected functions in scope
   when a name in a specification cannot be resolved, written with the
   qualifier they are in scope with, like `L.int` for a typo `L.it`, or for
@@ -40,6 +29,17 @@
   the signature
   [#2443](https://github.com/ucsd-progsys/liquidhaskell/issues/2443)
   [#2855](https://github.com/ucsd-progsys/liquidhaskell/pull/2855)
+- Without `--typeclass`, reject reflecting functions that pass class
+  dictionaries, as in `r = k (Nothing :: Maybe Int)` for a method `k`,
+  opaque-reflecting functions with class constraints, like `k`, and
+  specifications that use imported reflected functions with class constraints.
+  The imported reflected functions that use the dictionaries of classes lifted
+  with `--typeclass` are imported without their definitions. The logic drops
+  the dictionaries, so calls with different instances could be proved equal.
+  The dictionaries of embedded classes, like `Eq`, `Ord` and `Num`, are still
+  allowed
+  [#2443](https://github.com/ucsd-progsys/liquidhaskell/issues/2443)
+  [#2864](https://github.com/ucsd-progsys/liquidhaskell/pull/2864)
 - Reject `qualif` annotations whose body is ill-sorted, as in
   `{-@ qualif Bad(v:Int, x:Bool) { v > x } @-}`. Liquid Fixpoint ignored such
   qualifiers without any warning. Qualifiers with sort variables in their

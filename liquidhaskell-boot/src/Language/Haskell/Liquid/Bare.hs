@@ -238,9 +238,9 @@ makeGhcSpec0 stratNames cfg ghcTyLookupEnv tcg instEnvs lenv localVars src lmap 
   -- NB: we first compute a measure environment w/o the opaque reflections, so that we can bootstrap
   -- the signature `sig`. Then we'll add the opaque reflections before we compute `sData` and al.
   let (dg1, measEnv0) = withDiagnostics $ makeMeasEnv      env tycEnv sigEnv       specs depMeasures
-  let (dg2, (specInstances, sig0)) = withDiagnostics $ makeSpecSig stratNames cfg name mySpec iSpecs2 env sigEnv tycEnv measEnv0 (_giCbs src)
-  let dgDicts = mkDiagnostics [] $
-        checkOpaqueDicts cfg env mySpec ++ checkDictSpecs classSyms (M.elems iSpecs2) sig0
+  let (dgSig, (specInstances, sig0)) = withDiagnostics $ makeSpecSig stratNames cfg name mySpec iSpecs2 env sigEnv tycEnv measEnv0 (_giCbs src)
+  let dg2 = dgSig <> mkDiagnostics []
+        (checkOpaqueDicts cfg env mySpec ++ checkDictSpecs classSyms (M.elems iSpecs2) sig0)
   let sig = dropDictsSig liftedClasses (M.elems iSpecs2) sig0
   elaboratedSig <-
     if allowTC then Bare.makeClassAuxTypes (elaborateSpecType logicFunctions coreToLg simplifier) methodSpecSpans datacons instMethods
@@ -256,7 +256,7 @@ makeGhcSpec0 stratNames cfg ghcTyLookupEnv tcg instEnvs lenv localVars src lmap 
   let (dg6, spcTerm) = withDiagnostics $ makeSpecTerm cfg     mySpec lenv env
   let sData    = makeSpecData  src env sigEnv measEnv checkedSig specs
   let finalLiftedSpec = makeLiftedSpec name src env refl sData checkedSig qual myRTE (lSpec0 <> lSpec1)
-  let diags    = mconcat [dg0, dg1, dg2, dgDicts, dg3, dg4, dg5, dg6, dgEmb]
+  let diags    = mconcat [dg0, dg1, dg2, dg3, dg4, dg5, dg6, dgEmb]
 
   -- Dump reflections, if requested
   when (dumpOpaqueReflections cfg) . Ghc.liftIO $ do
