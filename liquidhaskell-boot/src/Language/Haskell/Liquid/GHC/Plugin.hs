@@ -548,6 +548,7 @@ processModule LiquidHaskellContext{..} = do
     let localVars = Resolve.makeLocalVars preNormalizedCore
         eBareSpec = resolveLHNames
           moduleCfg
+          (hsc_dflags hscEnv)
           thisModule
           localVars
           (imp_mods $ tcg_imports tcg)
