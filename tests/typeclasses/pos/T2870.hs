@@ -17,3 +17,11 @@ first x _ = x
 {-@ one :: {v:Int | v == 1} @-}
 one :: Int
 one = first 1 2
+
+{-@ inline mid3 @-}
+mid3 :: Int -> Int -> Int -> Int
+mid3 _ y _ = y
+
+{-@ two :: {v:Int | v == 2} @-}
+two :: Int
+two = mid3 1 2 3

@@ -2805,13 +2805,13 @@ executable typeclass-pos
                     , T2832ReexportC
                     , T2832Reflected
                     , T2833
+                    , T2870
                     , T2838
                     , T2838Lib
                     , T2838Reflect
                     , T2838ReflectLib
                     , T2443
                     , T2443PolyKinds
-                    , T2870
 
     build-depends:    base
                     , liquid-prelude
@@ -2850,6 +2850,7 @@ executable typeclass-neg
                     , T2832ReexportC
                     , T2832Reflected
                     , T2833
+                    , T2870
                     , T2838
                     , T2838Lib
                     , T2838Reflect
@@ -2858,7 +2859,6 @@ executable typeclass-neg
                     , T2443PolyKinds
                     , T2836
                     , T2836Unqualified
-                    , T2870
 
     build-depends:    base
                     , liquid-prelude
