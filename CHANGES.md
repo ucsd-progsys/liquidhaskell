@@ -4,8 +4,8 @@
 
 - Suggest class methods, data constructors and reflected functions in scope
   when a name in a specification cannot be resolved, written with the
-  qualifier they are in scope with, like `L.int` for a typo `L.it` with
-  `import qualified Lib as L`
+  qualifier they are in scope with, like `L.int` for a typo `L.it`, or for
+  `it`, with `import qualified Lib as L`
   [#2836](https://github.com/ucsd-progsys/liquidhaskell/issues/2836)
   [#2862](https://github.com/ucsd-progsys/liquidhaskell/pull/2862)
 - Give each wildcard of a measure equation, as in `third (P _ _ z) = z`, its own

@@ -2856,6 +2856,7 @@ executable typeclass-neg
                     , T2443
                     , T2443PolyKinds
                     , T2836
+                    , T2836Unqualified
 
     build-depends:    base
                     , liquid-prelude

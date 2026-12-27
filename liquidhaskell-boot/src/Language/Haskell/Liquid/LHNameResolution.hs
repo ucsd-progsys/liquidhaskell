@@ -80,7 +80,7 @@ import           Data.Generics (extM)
 
 import qualified Data.HashSet                            as HS
 import qualified Data.HashMap.Strict                     as HM
-import           Data.List (find, isSuffixOf, nub, nubBy, partition)
+import           Data.List (find, isSuffixOf, nubBy, partition)
 import           Data.List.Extra (dropEnd)
 import qualified Data.Map as Map
 import           Data.Maybe (isJust, mapMaybe, maybeToList)
@@ -161,6 +161,7 @@ collectInlinesAndDefines deps = HS.unions
 -- type aliases and GlobalRdrEnv.
 resolveLHNames
   :: Config
+  -> GHC.DynFlags
   -> GHC.Module
   -> LocalVars
   -> GHC.ImportedMods
@@ -168,7 +169,7 @@ resolveLHNames
   -> BareSpecParsed
   -> TargetDependencies
   -> Either [Error] (BareSpec, LogicNameEnv, LogicMap)
-resolveLHNames cfg thisModule localVars impMods globalRdrEnv bareSpec0 dependencies =
+resolveLHNames cfg dflags thisModule localVars impMods globalRdrEnv bareSpec0 dependencies =
   flip evalState RenameOutput { roErrors = [], roUsedNames = [], roUsedDataCons = mempty } $
     runExceptT $ do
       -- Prepare type aliases for resolution.
@@ -213,6 +214,7 @@ resolveLHNames cfg thisModule localVars impMods globalRdrEnv bareSpec0 dependenc
       sp3 <- lift $ fromBareSpecLHName <$>
                   resolveLogicNames
                     cfg
+                    dflags
                     thisModule
                     inScopeEnv
                     globalRdrEnv
@@ -833,6 +835,7 @@ collectLiftedSpecLogicNames sp = concat
 -- the names of data constructors that are found during renaming.
 resolveLogicNames
   :: Config
+  -> GHC.DynFlags
   -> GHC.Module
   -> InScopeNonReflectedEnv
   -> GHC.GlobalRdrEnv
@@ -843,7 +846,7 @@ resolveLogicNames
   -> HS.HashSet Symbol
   -> BareSpecParsed
   -> State RenameOutput BareSpecLHName
-resolveLogicNames cfg thisModule env globalRdrEnv lmap0 localVars lnameEnv privateReflectNames depsInlinesAndDefines sp = do
+resolveLogicNames cfg dflags thisModule env globalRdrEnv lmap0 localVars lnameEnv privateReflectNames depsInlinesAndDefines sp = do
     -- Instance measures must be defined for names of class measures.
     -- The names of class measures should be in @env@
     imeasures <- mapM (mapMeasureNamesM resolveIMeasLogicName) (imeasures sp)
@@ -864,17 +867,34 @@ resolveLogicNames cfg thisModule env globalRdrEnv lmap0 localVars lnameEnv priva
     -- | The names in the 'GlobalRdrEnv' that are close to the given symbol
     -- and that could be used in the logic: data constructors, reflected
     -- functions, names in the logic map, and class methods with
-    -- @--typeclass@. They are written as they are in scope, like @L.int@ with
+    -- @--typeclass@. They are the suggestions that GHC would give, written as
+    -- they are in scope, like @L.int@ for @L.it@ or for @it@ with
     -- @import qualified Lib as L@ (#2836).
     greSuggestions :: Symbol -> [Symbol]
     greSuggestions s =
-      map symbol $ nub $ GHC.fuzzyLookup (symbolString s)
-        [ (str, str)
-        | e <- GHC.globalRdrEnvElts globalRdrEnv
-        , isLogicGRE e
-        , rdr <- GHC.greRdrNames e
-        , let str = GHC.showPprUnsafe rdr
-        ]
+      map (symbol . similarNameString) $
+        GHC.similarNameSuggestions
+          (GHC.LF GHC.WL_Anything GHC.WL_Global)
+          dflags
+          logicRdrEnv
+          GHC.emptyLocalRdrEnv
+          (symbolRdrName s)
+
+    logicRdrEnv =
+      GHC.mkGlobalRdrEnv $ filter isLogicGRE $ GHC.globalRdrEnvElts globalRdrEnv
+
+    similarNameString = \case
+      GHC.SimilarName n -> GHC.showPpr dflags n
+      GHC.SimilarRdrName rdr _ -> GHC.showPpr dflags rdr
+
+    symbolRdrName s =
+      let m = LH.takeModuleNames s
+          n = symbolString (LH.dropModuleNames s)
+          ns = case n of
+            c : _ | Char.isUpper c -> GHC.dataName
+            _ -> GHC.Types.Name.Occurrence.varName
+          occ = GHC.mkOccName ns n
+       in if m == "" then GHC.mkRdrUnqual occ else GHC.mkRdrQual (GHC.mkModuleName (symbolString m)) occ
 
     isLogicGRE e =
       case GHC.greInfo e of
