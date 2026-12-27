@@ -15,3 +15,7 @@ kTrue' = ()
 {-@ k2True' :: { k2 True == 2 } @-}
 k2True' :: ()
 k2True' = ()
+
+{-@ k3True' :: { k3 True == 1 } @-}
+k3True' :: ()
+k3True' = ()
