@@ -980,7 +980,7 @@ withWiredIn m = discardConstraints $ do
   mkHsFunTy :: LHsType GhcRn -> LHsType GhcRn -> LHsType GhcRn
   mkHsFunTy a b = nlHsFunTy a b
 
-  mkWiredIns = sequence [impl, dimpl, eq, len]
+  mkWiredIns = sequence [impl, dimpl, eq]
 
   toName s = do
     u <- getUniqueM
@@ -993,8 +993,6 @@ withWiredIn m = discardConstraints $ do
   boolTy' = nameToTy $ toLoc . Ghc.noUserRdr $ boolTyConName
     -- boolName <- lookupOrig (Module (stringToUnitId "Data.Bool") (mkModuleName "Data.Bool")) (Ghc.mkVarOcc "Bool")
     -- return $ Ghc.L locSpan $ HsTyVar Ghc.noExtField Ghc.NotPromoted $ Ghc.L locSpan boolName
-  intTy' = nameToTy $ toLoc . Ghc.noUserRdr $ intTyConName
-  listTy lt = toLoc $ HsAppTy Ghc.noExtField (nameToTy $ toLoc . Ghc.noUserRdr $ listTyConName) lt
 
   -- infixr 1 ==> :: Bool -> Bool -> Bool
   impl = do
@@ -1025,24 +1023,6 @@ withWiredIn m = discardConstraints $ do
              )
              $ mkHsFunTy aTy (mkHsFunTy aTy boolTy')
     return $ TcWiredIn n (Just (4, Ghc.InfixN)) ty
-
-  -- TODO: This is defined as a measure in liquidhaskell GHC.Base_LHAssumptions. We probably want to insert all measures to the environment.
-  -- len :: forall a. [a] -> Int
-  len = do
-    n <- toName "len"
-    aName <- toLoc <$> toName "a"
-    let aTy = nameToTy . fmap Ghc.noUserRdr $ aName
-    let ty = toLoc $ HsForAllTy Ghc.noExtField
-               (mkHsForAllInvisTele Ghc.noAnn
-                 [ toLoc $
-                     Ghc.HsTvb
-                     Ghc.noAnn
-                     Ghc.SpecifiedSpec
-                     (Ghc.HsBndrVar Ghc.noExtField aName)
-                     (Ghc.HsBndrNoKind Ghc.noExtField)
-                 ]
-               ) $ mkHsFunTy (listTy aTy) intTy'
-    return $ TcWiredIn n Nothing ty
 
 prependGHCRealQual :: FastString -> RdrName
 prependGHCRealQual = varQual_RDR realModule
