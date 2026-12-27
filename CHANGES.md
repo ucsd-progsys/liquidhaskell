@@ -6,6 +6,7 @@
   were reported as not in scope, because the elaboration of specifications
   with GHC only knew about the other measures
   [#2863](https://github.com/ucsd-progsys/liquidhaskell/issues/2863)
+  [#2869](https://github.com/ucsd-progsys/liquidhaskell/pull/2869)
 - Suggest class methods, data constructors and reflected functions in scope
   when a name in a specification cannot be resolved, written with the
   qualifier they are in scope with, like `L.int` for a typo `L.it`, or for
