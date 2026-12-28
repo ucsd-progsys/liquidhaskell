@@ -18,6 +18,7 @@ module Language.Haskell.Liquid.Bare.Expand
     -- * Converting BareType to SpecType
   , cookSpecType
   , cookSpecTypeE
+  , checkDataConAbsRefArity
   , specExpandType
 
     -- * Re-exported for data-constructors
@@ -515,7 +516,7 @@ cookSpecTypeE env sigEnv name@(ModName _ _) x bt
     f =   (if doplug || not allowTC then plugHoles allowTC sigEnv name x else id)
         . fmap (RT.addTyConInfo embs tyi)
         . Bare.txRefSort tyi embs
-        . checkExtraAbsRef embs tyi
+        . checkAbsRefArity embs tyi
         . fmap txExpToBind -- What does this function DO
         . (specExpandType rtEnv . fmap (generalizeWith x))
         . (if doplug || not allowTC then maybePlug allowTC sigEnv name x else id)
@@ -542,19 +543,20 @@ generalizeWith (Bare.HsTV v) t = generalizeVar v t
 generalizeWith  Bare.RawTV   t = t
 generalizeWith _             t = RT.generalize t
 
--- | Check for extra abstract refinement arguments (lambda-form) on type
---   constructors that don't declare enough PVar parameters.  This must run
+-- | Check that type constructors are not given extra abstract refinement
+--   arguments (lambda-form), nor only some of the ones they declare. Giving
+--   none is fine, as 'addTyConInfo' defaults all of them.  This must run
 --   BEFORE 'txRefSort' and 'addTyConInfo' so that only user-written RProps
 --   are present (system-generated default RProps from 'rtPropTop' have not
---   been added yet).  See GitHub issue #2603.
-checkExtraAbsRef :: F.TCEmb Ghc.TyCon -> Bare.TyConMap -> LocSpecType -> LocSpecType
-checkExtraAbsRef embs tyi lt = walkCheck (GM.fSrcSpan lt) (val lt) `seq` lt
+--   been added yet).  See GitHub issues #2603 and #297.
+checkAbsRefArity :: F.TCEmb Ghc.TyCon -> Bare.TyConMap -> LocSpecType -> LocSpecType
+checkAbsRefArity embs tyi lt = walkCheck (GM.fSrcSpan lt) (val lt) `seq` lt
   where
     walkCheck sp (RAllT _ t _)      = walkCheck sp t
     walkCheck sp (RAllP _ t)        = walkCheck sp t
     walkCheck sp (RFun _ _ t1 t2 _) = walkCheck sp t1 `seq` walkCheck sp t2
     walkCheck sp (RApp rc ts rs _)
-      | not (null lambdaRest)
+      | not (null lambdaRest) || (nGiven > 0 && nGiven < nExpected)
       = uError $ ErrOther sp $ PJ.vcat
           [ PJ.text "Type constructor" PJ.<+> PJ.text (GM.showPpr (rtc_tc rc))
               PJ.<+> if nExpected == 0
@@ -576,6 +578,14 @@ checkExtraAbsRef embs tyi lt = walkCheck (GM.fSrcSpan lt) (val lt) `seq` lt
     walkCheck _  _                   = ()
 
     foldWalk sp = L.foldl' (\acc t -> acc `seq` walkCheck sp t) ()
+
+-- | Like 'checkAbsRefArity', for the types in a data constructor declaration,
+--   which don't go through 'cookSpecType'.
+checkDataConAbsRefArity :: F.TCEmb Ghc.TyCon -> Bare.TyConMap -> Located DataConP -> Located DataConP
+checkDataConAbsRefArity embs tyi ldcp =
+    foldr (seq . checkAbsRefArity embs tyi . (<$ ldcp)) ldcp (dcpTyRes dcp : map snd (dcpTyArgs dcp))
+  where
+    dcp = val ldcp
 
 generalizeVar :: Ghc.Var -> SpecType -> SpecType
 generalizeVar v t = mkUnivs [(a, mempty) | a <- as] [] t
