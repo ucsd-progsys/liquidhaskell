@@ -770,6 +770,7 @@ executable names-pos
                     , Capture02
                     , ClojurVector
                     , DataFields
+                    , DefineCapture
                     , DefineLenResolve
                     , DependentPairAlias
                     , DependentPairShorthand
@@ -831,6 +832,7 @@ executable names-neg
                       AmbiguousTypeAlias
                     , Assume00
                     , Capture01
+                    , DefineCapture
                     , DuplicatedAliases
                     , Local00
                     , Nat1

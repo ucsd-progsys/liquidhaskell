@@ -2,6 +2,13 @@
 
 ## Next
 
+- Keep the variables of specs apart from the functions that other modules
+  introduce with `define`. With `Data.Set` imported, refinements took a
+  parameter named `empty` for the empty set, so a wrong signature could pass.
+  Refinements mentioning a parameter named `rem` were rejected, even without any
+  import. Such a variable now hides the function, which can still be used with a
+  qualified name, as in `P.rem y 2` after `import qualified Prelude as P`
+  [#2867](https://github.com/ucsd-progsys/liquidhaskell/pull/2867)
 - Fix the signatures of inlines with `--typeclass`, as in `const x _ = x`,
   which were checked against the result of the last argument. The arguments
   that Liquid Haskell gives them, `x##1`, `x##2`, ..., were all named `x` when
