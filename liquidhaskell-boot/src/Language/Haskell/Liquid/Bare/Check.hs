@@ -303,8 +303,8 @@ checkTargetSpec specs src env cbs tsp
     ef               = mkElabFlags (smtsolver $ getConfig tsp)
 
 mkElabFlags :: Maybe FC.SMTSolver -> FC.ElabFlags
-mkElabFlags Nothing    = FC.ElabFlags False False
-mkElabFlags (Just slv) = FC.mkElabFlags slv False
+mkElabFlags Nothing    = FC.ElabFlags False
+mkElabFlags (Just _)  = FC.ElabFlags False
 
 
 -- | Tests that the returned refinement type of data constructors has predicate @True@ or @prop v == e@.
