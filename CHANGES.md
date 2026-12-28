@@ -26,6 +26,12 @@
   equal: `{p:P | fa p == 2}`, on the first field, was accepted for `P 1 2 3`,
   and fields of different types made it reject the constructor
   [#2865](https://github.com/ucsd-progsys/liquidhaskell/pull/2865)
+- Allow reflecting functions with `--typeclass` when they use an instance
+  dictionary built from other instances, like `HasInt [Bool]` from
+  `HasInt a => HasInt [a]`. GHC binds such dictionaries at the top level, and
+  they are now inlined in the definition of the reflected function
+  [#2849](https://github.com/ucsd-progsys/liquidhaskell/issues/2849)
+  [#2861](https://github.com/ucsd-progsys/liquidhaskell/pull/2861)
 - Report the failures of Liquid Fixpoint on ill-sorted refinements as errors
   at the location of the code, instead of an internal `Uh oh` error. These
   happen, for instance, with `/` on `Rational` when `Ratio` is embedded as
