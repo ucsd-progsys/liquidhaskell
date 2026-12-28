@@ -21,6 +21,11 @@
   `it`, with `import qualified Lib as L`
   [#2836](https://github.com/ucsd-progsys/liquidhaskell/issues/2836)
   [#2862](https://github.com/ucsd-progsys/liquidhaskell/pull/2862)
+- Allow class measures like `len` in specifications with `--typeclass`. They
+  were reported as not in scope, because the elaboration of specifications
+  with GHC only knew about the other measures
+  [#2863](https://github.com/ucsd-progsys/liquidhaskell/issues/2863)
+  [#2869](https://github.com/ucsd-progsys/liquidhaskell/pull/2869)
 - Give each wildcard of a measure equation, as in `third (P _ _ z) = z`, its own
   name. They shared one, so LiquidHaskell took the fields they stand for to be
   equal: `{p:P | fa p == 2}`, on the first field, was accepted for `P 1 2 3`,
