@@ -814,9 +814,8 @@ symbolToRdrNameNs ns x
 -- | The name of a binder of the specification in the expression that is
 -- elaborated with GHC. It keeps the whole symbol: the arguments that Liquid
 -- Haskell gives to the signatures of inlines and measures, like @x##1@ and
--- @x##2@, only differ in the suffix that 'GM.splitModuleName' drops, so the
--- second would shadow the first (#2870). The binders are mapped back to the
--- original ones by position after elaborating.
+-- @x##2@. The binders are mapped back to the original ones by position after
+-- elaborating.
 binderRdrName :: F.Symbol -> RdrName
 binderRdrName = mkUnqual varName . mkFastString . F.symbolString
 
