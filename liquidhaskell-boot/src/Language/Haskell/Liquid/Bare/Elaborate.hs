@@ -268,7 +268,7 @@ buildHsExpr result = go
     go = \case
       RFun bind _ tin tout _
         | isClassType tin -> go tout
-        | otherwise       -> mkHsLam (noLocA [nlVarPat (varSymbolToRdrName bind)]) (go tout)
+        | otherwise       -> mkHsLam (noLocA [nlVarPat (binderRdrName bind)]) (go tout)
       RAllT _ t _ -> go t
       REx _ _ t -> go t
       RAppTy _ t _ -> go t
@@ -718,8 +718,9 @@ fixExprToHsExpr env (F.EVar x)
   | x == F.symbol (show '[]) = nlHsVar (getRdrName nilDataCon)
   | x == F.symbol (show '(:)) = nlHsVar (getRdrName consDataCon)
   | Just n <- tupleDataConRdrName x = nlHsVar n
+  | x `S.member` fixBinders env = nlHsVar (binderRdrName x)
   | Just n <- M.lookup x (fixGlobals env) = nlHsVar n
-  | otherwise = GM.notracePpr "Var" $ nlHsVar (symbolToRdrName (fixBinders env) x)
+  | otherwise = GM.notracePpr "Var" $ nlHsVar (symbolToRdrName x)
 fixExprToHsExpr env (F.EApp e0 e1) =
   mkHsApp (fixExprToHsExpr env e0) (fixExprToHsExpr env e1)
 fixExprToHsExpr env (F.ENeg e) =
@@ -810,20 +811,26 @@ symbolToRdrNameNs ns x
   where (modName, s) = GM.splitModuleName x
 
 
-varSymbolToRdrName :: F.Symbol -> RdrName
-varSymbolToRdrName = symbolToRdrNameNs varName
+-- | The name of a binder of the specification in the expression that is
+-- elaborated with GHC. It keeps the whole symbol: the arguments that Liquid
+-- Haskell gives to the signatures of inlines and measures, like @x##1@ and
+-- @x##2@, only differ in the suffix that 'GM.splitModuleName' drops, so the
+-- second would shadow the first (#2870). The binders are mapped back to the
+-- original ones by position after elaborating.
+binderRdrName :: F.Symbol -> RdrName
+binderRdrName = mkUnqual varName . mkFastString . F.symbolString
 
 
 -- don't use this function...
-symbolToRdrName :: S.HashSet F.Symbol -> F.Symbol -> RdrName
-symbolToRdrName env x
+symbolToRdrName :: F.Symbol -> RdrName
+symbolToRdrName x
   | F.isNonSymbol modName = mkUnqual ns (mkFastString (F.symbolString s))
   | otherwise = mkQual
     ns
     (mkFastString (F.symbolString modName), mkFastString (F.symbolString s))
  where
   (modName, s) = GM.splitModuleName x
-  ns | not (S.member x env), Just (c, _) <- F.unconsSym s, isUpper c = dataName
+  ns | Just (c, _) <- F.unconsSym s, isUpper c = dataName
      | otherwise = varName
 
 

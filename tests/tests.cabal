@@ -2805,6 +2805,7 @@ executable typeclass-pos
                     , T2832ReexportC
                     , T2832Reflected
                     , T2833
+                    , T2870
                     , T2838
                     , T2838Lib
                     , T2838Reflect
@@ -2849,6 +2850,7 @@ executable typeclass-neg
                     , T2832ReexportC
                     , T2832Reflected
                     , T2833
+                    , T2870
                     , T2838
                     , T2838Lib
                     , T2838Reflect
