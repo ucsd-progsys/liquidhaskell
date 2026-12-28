@@ -103,12 +103,12 @@ makeTargetSpec :: Config
 makeTargetSpec cfg localVars lnameEnv lmap targetSrc bareSpec dependencies = do
   let targDiagnostics     = Bare.checkTargetSrc cfg bareSpec targetSrc
   let depsDiagnostics     = mapM (Bare.checkBareSpec . snd) legacyDependencies
-  let bareSpecDiagnostics = Bare.checkBareSpec bareSpec >> Bare.checkCtorSpecs bareSpec
+  let bareSpecDiagnostics = Bare.checkBareSpec bareSpec <* Bare.checkCtorSpecs bareSpec
   let stratDiagnostics   = Bare.checkStratTys bareSpec targetSrc
-  case targDiagnostics >> depsDiagnostics >> bareSpecDiagnostics >> stratDiagnostics of
+  case targDiagnostics >> depsDiagnostics >> ((,) <$> bareSpecDiagnostics <*> stratDiagnostics) of
    Left d | noErrors d -> secondPhase [] (allWarnings d)
    Left d              -> return $ Left d
-   Right stratNames   -> secondPhase stratNames mempty
+   Right (warns, stratNames) -> secondPhase stratNames warns
   where
     secondPhase :: [Ghc.Name] -> [Warning] -> Ghc.TcRn (Either Diagnostics ([Warning], TargetSpec, LiftedSpec))
     secondPhase stratNames phaseOneWarns = do
@@ -256,7 +256,7 @@ makeGhcSpec0 stratNames cfg ghcTyLookupEnv tcg instEnvs lenv localVars src lmap 
   let (dg6, spcTerm) = withDiagnostics $ makeSpecTerm cfg     mySpec lenv env
   let sData    = makeSpecData  src env sigEnv measEnv checkedSig specs
   let finalLiftedSpec = makeLiftedSpec name src env refl sData checkedSig qual myRTE (lSpec0 <> lSpec1)
-  let diags    = mconcat [dg0, dg1, dg2, dg3, dg4, dg5, dg6, dgEmb, dgLazy]
+  let diags    = mconcat [dg0, dg1, dg2, dg3, dg4, dg5, dg6, dgEmb]
 
   -- Dump reflections, if requested
   when (dumpOpaqueReflections cfg) . Ghc.liftIO $ do
@@ -438,7 +438,6 @@ makeGhcSpec0 stratNames cfg ghcTyLookupEnv tcg instEnvs lenv localVars src lmap 
     lSpec0   = makeLiftedSpec0 cfg src embs lmap mySpec0
     embs     = makeEmbeds          src ghcTyLookupEnv (mySpec0 : map snd dependencySpecs)
     dgEmb    = mkDiagnostics (embedConflictWarnings ghcTyLookupEnv (mySpec0 : map snd dependencySpecs)) []
-    dgLazy   = mkDiagnostics (lazyVarSigWarnings mySpec0) []
     dm       = Bare.tcDataConMap tycEnv0
     (dg0, datacons, tycEnv0) = makeTycEnv0   cfg name env embs mySpec2 iSpecs2
     env      = Bare.makeEnv cfg ghcTyLookupEnv dataConIds tcg instEnvs localVars src lmap ((name, bareSpec) : dependencySpecs)
@@ -677,19 +676,6 @@ embedConflictWarnings env specs =
       text "`embed" <+> (text (GM.showPpr tc) <> args a) <+> text "as" <+> (F.pprint s <> text "`")
     args F.WithArgs = text " *"
     args F.NoArgs   = empty
-
--- | Warns about the signatures of lazy variables, which are neither checked
--- against their definitions nor assumed where the variables are used (#2854).
-lazyVarSigWarnings :: Ms.BareSpec -> [Warning]
-lazyVarSigWarnings spec =
-  [ mkWarning (GM.fSrcSpan t) $
-      text "The signature of the lazy variable" <+> (text "`" <> pprint (val x) <> text "`") <+> text "is ignored"
-        $+$ nest 4 (text "The refinements of lazy variables are not checked, nor assumed where they are used.")
-  | (x, t) <- Ms.sigs spec
-  , val x `S.member` lazyVars
-  ]
-  where
-    lazyVars = S.map val (Ms.lvars spec)
 
 makeTyConEmbeds :: Bare.GHCTyLookupEnv -> Ms.BareSpec -> F.TCEmb Ghc.TyCon
 makeTyConEmbeds env spec

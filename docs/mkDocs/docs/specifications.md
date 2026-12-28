@@ -1300,12 +1300,17 @@ In this example, the `lazyvar` annotation on `help` ensures that the check for `
 The refinement types of lazy variables are ignored: a signature like `{-@ help :: {v:Int | v > 0} @-}` is not checked against the definition of `help`, nor assumed where `help` is used, and LiquidHaskell warns about it. Instead of using `lazyvar`, the scope of the binding can be reduced to where it is needed, so that it is checked with the conditions that guard its use, and its signature is used:
 
 ```haskell
-{-@ safeDiv :: Int -> {v:Int | v /= 0} -> Int @-}
-safeDiv :: Int -> Int -> Int
-safeDiv x y
-  | y == 0 = let help = error "lol" in help
-  | otherwise = x `div` y
+{-@ percent :: Nat -> Nat -> Nat @-}
+percent :: Int -> Int -> Int
+percent done total
+  | total == 0 = 0
+  | otherwise =
+      let {-@ p :: Nat @-}
+          p = (100 * done) `div` total
+       in p
 ```
+
+Here the definition of `p` is checked knowing that `total` is not zero, and the signature of `p` is checked too. If `p` were defined in a `where` clause, the division would be rejected without `lazyvar`, and the signature would be ignored with it.
 
 ## Stratified Types
 
