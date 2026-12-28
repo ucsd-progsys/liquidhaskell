@@ -806,7 +806,7 @@ data LiftedSpec = LiftedSpec
   , liftedBounds     :: RRBEnvV LHName LocBareTypeLHName
   , liftedAxeqs      :: HashSet (F.EquationV LHName)
     -- ^ Equalities used for Proof-By-Evaluation
-  , liftedDefines    :: HashMap F.Symbol (LMapV LHName)
+  , liftedDefines    :: HashMap F.Symbol (F.Located (LMapV LHName))
     -- ^ Logic aliases
   , liftedUsedDataCons :: HashSet LHName
     -- ^ Data constructors used in specs
@@ -1031,7 +1031,7 @@ toLiftedSpec a = LiftedSpec
   , liftedDsize      = dsize a
   , liftedBounds     = bounds a
   , liftedAxeqs      = S.fromList . axeqs $ a
-  , liftedDefines    = M.fromList . map (first (lhNameToResolvedSymbol . F.val)) . defines $ a
+  , liftedDefines    = M.fromList . map (\(k, v) -> (lhNameToResolvedSymbol (F.val k), v <$ k)) . defines $ a
   , liftedUsedDataCons = usedDataCons a
   }
 
@@ -1079,6 +1079,6 @@ unsafeFromLiftedSpec a = Spec
   , dsize      = liftedDsize  a
   , bounds     = liftedBounds a
   , axeqs      = S.toList . liftedAxeqs $ a
-  , defines    = map (first (dummyLoc . makeLocalLHName)) . M.toList . liftedDefines $ a
+  , defines    = map (\(s, lv) -> (makeLocalLHName s <$ lv, F.val lv)) . M.toList . liftedDefines $ a
   , usedDataCons = liftedUsedDataCons a
   }

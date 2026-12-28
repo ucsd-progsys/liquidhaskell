@@ -157,7 +157,7 @@ pprXOT k (x, v) = (xd, pprintTidy k v)
     xd          = maybe "unknown" (pprintTidy k) x
 
 instance (Ord v, F.Fixpoint v, PPrint v) => PPrint (LMapV v) where
-  pprintTidy _ (LMap x xs e) = hcat [pprint x, pprint xs, text "|->", pprint e ]
+  pprintTidy _ (LMap xs e) = hcat [pprint xs, text "|->", pprint e ]
 
 instance PPrint LogicMap where
   pprintTidy _ (LM lm am) = vcat [ text "Logic Map"

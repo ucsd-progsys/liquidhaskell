@@ -693,7 +693,7 @@ addDefinesToExprAliases env lmap mySpec =
       -- this clearly breaks things if a signature
       -- contains lmap functions but never gets
       -- elaborated
-      else [ e | (_, xl) <- M.toList (lmSymDefs lmap), let e = lmapEAlias xl ]
+      else [ e | (k, xl) <- M.toList (lmSymDefs lmap), let e = lmapEAlias k xl ]
     }
 
 --------------------------------------------------------------------------------
@@ -728,7 +728,7 @@ makeLiftedSpec1 config src tycEnv lmap mySpec = mempty
 makeLiftedSpec0 :: Config -> GhcSrc -> F.TCEmb Ghc.TyCon -> LogicMap -> Ms.BareSpec
                 -> Ms.BareSpec
 makeLiftedSpec0 cfg src embs lmap mySpec = mempty
-  { Ms.ealiases  = lmapEAlias . snd <$> Bare.makeHaskellInlines cfg src embs lmap mySpec
+  { Ms.ealiases  = uncurry lmapEAlias <$> Bare.makeHaskellInlines cfg src embs lmap mySpec
   , Ms.dataDecls = Bare.makeHaskellDataDecls mySpec tcs
   }
   where

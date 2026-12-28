@@ -1135,6 +1135,10 @@ mkSpec xs = Measure.Spec
   , Measure.defines    = [ toLMapV d | Define d <- xs]
   , Measure.usedDataCons = mempty
   }
+  where
+    toLMapV :: (F.Located LHName, ([Symbol], F.ExprV LocSymbol)) -> (F.Located LHName, LMapV LocSymbol)
+    toLMapV (x, (ys, e)) = (x, LMap {lmArgs = ys, lmExpr = e})
+
 
 -- | Parse a single top level liquid specification
 specP :: Parser BPspec

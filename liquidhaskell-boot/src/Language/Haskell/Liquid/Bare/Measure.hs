@@ -129,7 +129,7 @@ errHMeas x str = ErrHMeas (GM.sourcePosSrcSpan $ loc x) (pprint $ val x) (text s
 
 --------------------------------------------------------------------------------
 makeHaskellInlines :: Config -> GhcSrc -> F.TCEmb Ghc.TyCon -> LogicMap -> Ms.BareSpec
-                   -> [(LocSymbol, LMap)]
+                   -> [(F.Symbol, F.Located LMap)]
 --------------------------------------------------------------------------------
 makeHaskellInlines cfg src embs lmap spec
          = makeMeasureInline cfg embs lmap cbs <$> inls
@@ -139,14 +139,14 @@ makeHaskellInlines cfg src embs lmap spec
 
 makeMeasureInline
   :: Config -> F.TCEmb Ghc.TyCon -> LogicMap -> [(Ghc.Id, Ghc.CoreExpr)] -> Located LHName
-  -> (LocSymbol, LMap)
+  -> (F.Symbol, F.Located LMap)
 makeMeasureInline cfg embs lmap cbs x =
   case L.find ((val x ==) . makeGHCLHNameFromId . fst) cbs of
     Nothing        -> Ex.throw $ errHMeas x "Cannot inline haskell function"
-    Just (v, defn) -> (vx, coreToFun' cfg embs Nothing lmap vx v defn ok)
+    Just (v, defn) -> (F.symbol v, F.atLoc x $ coreToFun' cfg embs Nothing lmap vx v defn ok)
                      where
                        vx         = F.atLoc x (F.symbol v)
-                       ok (xs, e) = LMap vx (F.symbol <$> xs) (either id id e)
+                       ok (xs, e) = LMap (F.symbol <$> xs) (either id id e)
 
 -- | @coreToFun'@ takes a @Maybe DataConMap@: we need a proper map when lifting
 --   measures and reflects (which have case-of, and hence, need the projection symbols),

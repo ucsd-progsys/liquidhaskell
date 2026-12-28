@@ -208,8 +208,7 @@ resolveLHNames cfg dflags thisModule localVars impMods globalRdrEnv bareSpec0 de
 
           -- Add resolved local defines to the logic map.
           lmap1 = lmap <> mkLogicMap (HM.fromList $
-                   [ (F.val $ lhNameToResolvedSymbol <$> k,
-                      (val <$> v) { lmVar = lhNameToResolvedSymbol <$> k })
+                   [ (lhNameToResolvedSymbol (val k), fmap val v <$ k)
                    | (k,v) <- defines sp2 ])
       sp3 <- lift $ fromBareSpecLHName <$>
                   resolveLogicNames
@@ -232,8 +231,7 @@ resolveLHNames cfg dflags thisModule localVars impMods globalRdrEnv bareSpec0 de
       -- are bare/unresolved.  sp3 has gone through logic name resolution and
       -- fromBareSpecLHName, so its defines carry properly qualified symbols.
       let lmap2 = lmap <> mkLogicMap (HM.fromList
-                   [ (F.val $ lhNameToResolvedSymbol <$> k,
-                      v { lmVar = lhNameToResolvedSymbol <$> k })
+                   [ (lhNameToResolvedSymbol (val k), v <$ k)
                    | (k, v) <- defines sp3 ])
 
       dcs <- gets roUsedDataCons
@@ -254,14 +252,9 @@ resolveLHNames cfg dflags thisModule localVars impMods globalRdrEnv bareSpec0 de
     lmap =
         (LH.listLMap <>) $
         mconcat $
-        map (mkLogicMap . HM.mapWithKey resolveDefine . liftedDefines) $
+        map (mkLogicMap . HM.map (fmap (fmap lhNameToResolvedSymbol)) . liftedDefines) $
         HM.elems $
         getDependencies dependencies
-
-    -- Imported defines go by their resolved name, which is the key @s@. The name
-    -- as written, like @size@ in @define size x = ...@, would capture the
-    -- variables of the specs that happen to have the same name.
-    resolveDefine s d = (lhNameToResolvedSymbol <$> d) { lmVar = s <$ lmVar d }
 
     resolveFieldLogicName n =
       case n of

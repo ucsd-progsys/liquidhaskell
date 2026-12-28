@@ -130,7 +130,7 @@ module Language.Haskell.Liquid.Types.Types (
   , mapRTAVars
 
   -- * CoreToLogic
-  , LogicMap(..), toLMapV, mkLogicMap, toLogicMap, eAppWithMap, emapLMapM, LMapV(..), LMap
+  , LogicMap(..), mkLogicMap, toLogicMap, eAppWithMap, emapLMapM, LMapV(..), LMap
 
   -- * Refined Instances
   , RDEnv, DEnv(..), RInstance(..), RISig(..)
@@ -252,7 +252,7 @@ class SubsTy tv ty a where
 -- hacky corner cases.
 
 data LogicMap = LM
-  { lmSymDefs  :: M.HashMap Symbol LMap        -- ^ Map from symbols to equations they define
+  { lmSymDefs  :: M.HashMap Symbol (F.Located LMap) -- ^ Map from symbols to equations they define
   , lmVarSyms  :: M.HashMap Var (Maybe Symbol) -- ^ Map from (lifted) Vars to `Symbol`; see:
                                               --   NOTE:LIFTED-VAR-SYMBOLS and NOTE:REFLECT-IMPORTs
   } deriving (Show)
@@ -265,31 +265,27 @@ instance Semigroup LogicMap where
   LM x1 x2 <> LM y1 y2 = LM (M.union x1 y1) (M.union x2 y2)
 
 data LMapV v = LMap
-  { lmVar  :: F.LocSymbol
-  , lmArgs :: [Symbol]
+  { lmArgs :: [Symbol]
   , lmExpr :: F.ExprV v
   } deriving (Eq, Data, Generic, Functor)
     deriving (Binary, Hashable) via Generically (LMapV v)
 type LMap = LMapV F.Symbol
 
 instance (Show v, Ord v, F.Fixpoint v) => Show (LMapV v) where
-  show (LMap x xs e) = show x ++ " " ++ show xs ++ "\t |-> \t" ++ show e
+  show (LMap xs e) = show xs ++ "\t |-> \t" ++ show e
 
-toLMapV :: (F.Located LHName, ([Symbol], F.ExprV v)) -> (F.Located LHName, LMapV v)
-toLMapV (x, (ys, e)) = (x, LMap {lmVar = getLHNameSymbol <$> x, lmArgs = ys, lmExpr = e})
-
-mkLogicMap :: M.HashMap Symbol LMap -> LogicMap
+mkLogicMap :: M.HashMap Symbol (F.Located LMap) -> LogicMap
 mkLogicMap ls = mempty {lmSymDefs = ls}
 
 toLogicMap :: [(F.LocSymbol, ([Symbol], Expr))] -> LogicMap
 toLogicMap = mkLogicMap . M.fromList . map toLMapV0
   where
-  toLMapV0 :: (F.LocSymbol, ([Symbol], F.ExprV v)) -> (Symbol, LMapV v)
-  toLMapV0 (x, (ys, e)) = (F.val x, LMap {lmVar = x, lmArgs = ys, lmExpr = e})
+  toLMapV0 :: (F.Located v, ([Symbol], F.ExprV v)) -> (v, F.Located (LMapV v))
+  toLMapV0 (x, (ys, e)) = (F.val x, LMap {lmArgs = ys, lmExpr = e} <$ x)
 
 eAppWithMap :: LogicMap -> Symbol -> [Expr] -> Expr -> Expr
 eAppWithMap lmap f es expr
-  | Just (LMap _ xs e) <- M.lookup f (lmSymDefs lmap)
+  | Just (LMap xs e) <- F.val <$> M.lookup f (lmSymDefs lmap)
   , length xs == length es
   -- Expand nested define references in the body *before* substitution.
   -- Arguments are already fully expanded by callers, so substituting them
@@ -312,7 +308,7 @@ expandDefineBody lmap visited = go
       in case ef of
            F.EVar g
              | not (S.member g visited)
-             , Just (LMap _ xs body) <- M.lookup g (lmSymDefs lmap)
+             , Just (LMap xs body) <- F.val <$> M.lookup g (lmSymDefs lmap)
              , length xs == length args'
              -> F.subst (F.mkSubst $ zip xs args') $
                   expandDefineBody lmap (S.insert g visited) body
@@ -429,8 +425,9 @@ mapRTAVars f rt = rt { rtTArgs = f <$> rtTArgs rt }
 -- Used when constructing 'Language.Haskell.Liquid.Types.Specs.GhcSpec'
 -- to include Haskell inlines and 'LogicMap' definitions in the alias
 -- environment for expansion. See [NOTE:EXPRESSION-ALIASES]
-lmapEAlias :: LMap -> RTAlias Symbol Expr
-lmapEAlias (LMap v ys e) = RTA (makeGeneratedLogicLHName <$> v) [] ys e
+lmapEAlias :: Symbol -> F.Located LMap -> RTAlias Symbol Expr
+lmapEAlias v lm = case F.val lm of
+    LMap ys e -> RTA (makeGeneratedLogicLHName v <$ lm) [] ys e
 
 
 -- | The type used during constraint generation, used
