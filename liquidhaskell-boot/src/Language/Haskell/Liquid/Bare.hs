@@ -241,14 +241,14 @@ makeGhcSpec0 stratNames cfg ghcTyLookupEnv tcg instEnvs lenv localVars src lmap 
   let (dgSig, (specInstances, sig0)) = withDiagnostics $ makeSpecSig stratNames cfg name mySpec iSpecs2 env sigEnv tycEnv measEnv0 (_giCbs src)
   let dg2 = dgSig <> mkDiagnostics []
         (checkOpaqueDicts cfg env mySpec ++ checkDictSpecs classSyms (M.elems iSpecs2) sig0)
-  let sig = dropDictsSig liftedClasses (M.elems iSpecs2) sig0
+  let sig = dropDictsSig classSyms (M.elems iSpecs2) sig0
   elaboratedSig <-
     if allowTC then Bare.makeClassAuxTypes (elaborateSpecType logicFunctions coreToLg simplifier) methodSpecSpans datacons instMethods
                               >>= elaborateSig logicFunctions sig
                else pure sig
   checkedSig <- if checkRefinements cfg then addRefinementChecks elaboratedSig else pure elaboratedSig
   let (dg3, refl0)   = withDiagnostics $ makeSpecRefl src specs env name checkedSig tycEnv
-  let refl           = refl0 { gsImpAxioms = filter (not . usesDicts liftedClasses) (gsImpAxioms refl0) }
+  let refl           = refl0 { gsImpAxioms = filter (not . usesDicts classSyms) (gsImpAxioms refl0) }
   let eqs            = gsHAxioms refl
   let (dg4, measEnv) = withDiagnostics $ addOpaqueReflMeas cfg tycEnv env mySpec measEnv0 specs eqs
   let qual = makeSpecQual cfg env globalRdrEnv tycEnv measEnv rtEnv mySpec iSpecs2
@@ -426,7 +426,7 @@ makeGhcSpec0 stratNames cfg ghcTyLookupEnv tcg instEnvs lenv localVars src lmap 
     rtEnv    = Bare.makeRTEnv lenv name mySpec1' dependencySpecs
     mspecs   = (name, mySpec0) : dependencySpecs
     liftedClasses = depLiftedClasses cfg env dependencySpecs
-    classSyms = classSymbols liftedClasses
+    classSyms = S.fromList (F.symbol . Ghc.classTyCon <$> liftedClasses)
     -- mySpec0 adds typeclass methods to the bare spec.
     (mySpec0, instMethods)  = if allowTC
                               then Bare.compileClasses src env (name, bareSpec) dependencySpecs
@@ -518,8 +518,8 @@ collectAllDataCons cbs =
 
 
 -- | Without @--typeclass@, the classes lifted by the dependencies are not used
--- (#2838). The reflected functions of the dependencies that use the
--- dictionaries of these classes are imported without their definitions, since
+-- (#2838). The reflected functions of the dependencies whose definitions pass
+-- the dictionaries of instances are imported without their definitions, since
 -- the logic would drop the dictionaries, and calls with different instances
 -- could be proved equal (#2443).
 depLiftedClasses :: Config -> Bare.Env -> [(ModName, Ms.BareSpec)] -> [Ghc.Class]
@@ -546,44 +546,38 @@ eraseClassSorts cs
       | otherwise = F.FFunc a (go r)
     go s = s
 
--- | Whether an equation uses the dictionaries of the given classes: it takes
--- them as arguments, or it passes the dictionaries of instances, or it uses
--- the methods.
-usesDicts :: [Ghc.Class] -> F.Equation -> Bool
-usesDicts [] _ = False
-usesDicts cls eq =
-  any (isClassSort (classSymbols cls) . snd) (F.eqArgs eq)
-    || usesDictsExpr cls mempty (F.eqBody eq)
+-- | Whether the definition of an equation passes the dictionaries of
+-- instances, when there are lifted classes. The equations that take
+-- dictionaries as arguments are kept, but they can't be used: the
+-- specifications cannot mention them ('checkDictSpecs'), and the reflected
+-- signatures drop the conjuncts with dictionaries ('dropDictsSig').
+usesDicts :: S.HashSet F.Symbol -> F.Equation -> Bool
+usesDicts cs eq = not (S.null cs) && usesDictsExpr mempty (F.eqBody eq)
 
--- | Whether an expression uses the given dictionary variables, the
--- dictionaries of instances, or the methods of the given classes.
-usesDictsExpr :: [Ghc.Class] -> S.HashSet F.Symbol -> F.Expr -> Bool
-usesDictsExpr cls ds = any isDict . F.exprSymbolsSet
+-- | Whether an expression uses the given dictionary variables or the
+-- dictionaries of instances.
+usesDictsExpr :: S.HashSet F.Symbol -> F.Expr -> Bool
+usesDictsExpr ds = any isDict . F.exprSymbolsSet
   where
-    isDict x = x `S.member` ds || GM.isDictionary x || x `S.member` methods
-    methods = S.fromList [ F.symbol m | c <- cls, m <- Ghc.classMethods c ]
-
-classSymbols :: [Ghc.Class] -> S.HashSet F.Symbol
-classSymbols cls = S.fromList (F.symbol . Ghc.classTyCon <$> cls)
+    isDict x = x `S.member` ds || GM.isDictionary x
 
 -- | Drops the conjuncts that use the dictionaries of the given classes from
 -- the refinements of the assumed signatures, which include the signatures of
 -- the imported reflected functions, as in @{v = int $fHasIntBool b}@. The
 -- dictionaries of a reflected function are the arguments of its equation
 -- that are classes.
-dropDictsSig :: [Ghc.Class] -> [Ms.BareSpec] -> GhcSpecSig -> GhcSpecSig
-dropDictsSig [] _ sig = sig
-dropDictsSig cls specs sig =
-  sig { gsAsmSigs = [ (v, dropDictsType v <$> t) | (v, t) <- gsAsmSigs sig ] }
+dropDictsSig :: S.HashSet F.Symbol -> [Ms.BareSpec] -> GhcSpecSig -> GhcSpecSig
+dropDictsSig cs specs sig
+  | S.null cs = sig
+  | otherwise = sig { gsAsmSigs = [ (v, dropDictsType v <$> t) | (v, t) <- gsAsmSigs sig ] }
   where
-    cs = classSymbols cls
     eqDicts = M.fromList
       [ (F.eqName eq, S.fromList [ x | (x, s) <- F.eqArgs eq, isClassSort cs s ])
       | spec <- specs, eq <- Ms.axeqs spec
       ]
     dropDictsType v = mapExprReft $ \_ e ->
       let ds = M.lookupDefault mempty (F.symbol v) eqDicts
-       in F.pAnd [ c | c <- F.conjuncts e, not (usesDictsExpr cls ds c) ]
+       in F.pAnd [ c | c <- F.conjuncts e, not (usesDictsExpr ds c) ]
 
 -- | Without @--typeclass@, the module cannot opaque-reflect functions with
 -- dictionaries that the logic drops, since calls with different instances

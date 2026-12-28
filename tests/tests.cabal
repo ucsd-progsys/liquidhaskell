@@ -902,6 +902,7 @@ executable reflect-pos
                     , T2480
                     , T2480Lib
                     , T2480Value
+                    , T2443Kept
 
     build-depends:    base
                     , liquid-prelude
