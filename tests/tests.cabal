@@ -584,7 +584,9 @@ executable errors
       buildable:      False
 
     other-modules:
-                      BadAliasApp
+                      AbsRefFunSynonym
+                    , AbsRefFunType
+                    , BadAliasApp
                     -- , BadPragma0
                     -- , BadPragma1
                     -- , BadPragma2
