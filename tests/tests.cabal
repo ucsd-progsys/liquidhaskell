@@ -634,6 +634,8 @@ executable errors
                     , ErrLocation
                     , ErrLocation2
                     , ExtraAbsRefArgs
+                    , FewAbsRefArgs
+                    , FewAbsRefArgsField
                     -- , ExportMeasure0
                     -- , ExportReflect0
                     , Fractional

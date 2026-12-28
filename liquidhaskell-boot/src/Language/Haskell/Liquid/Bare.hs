@@ -1661,7 +1661,8 @@ makeTycEnv0 cfg myName env embs mySpec iSpecs = (diag0 <> diag1 <> diag2, dataco
     -- tycons        = F.tracepp "TYCONS" $ Misc.replaceWith tcpCon tcs wiredTyCons
     -- datacons      =  Bare.makePluggedDataCons embs tyi (Misc.replaceWith (dcpCon . val) (F.tracepp "DATACONS" $ concat dcs) wiredDataCons)
     tycons        = tcs ++ wiredTyCons
-    datacons      = Bare.makePluggedDataCon (typeclass cfg) embs tyi <$> (concat dcs ++ wiredDataCons)
+    datacons      = Bare.makePluggedDataCon (typeclass cfg) embs tyi <$> (checkedDcs ++ wiredDataCons)
+    checkedDcs    = Bare.checkDataConAbsRefArity embs tyi <$> concat dcs
     tds           = [(name, tcpCon tcp, dd) | (name, tcp, Just dd) <- tcDds]
     (diag1, adts) = Bare.makeDataDecls embs myName tds       datacons
     -- Only the data constructors declared in this module are checked, the

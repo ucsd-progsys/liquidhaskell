@@ -15,6 +15,12 @@
   elaborating the refinement with GHC, so the last one shadowed the others
   [#2870](https://github.com/ucsd-progsys/liquidhaskell/issues/2870)
   [#2871](https://github.com/ucsd-progsys/liquidhaskell/pull/2871)
+- Report an error when a type constructor is given only some of the abstract
+  refinements it declares, as in `T <p> a` when `T` declares two. This used to
+  panic with `meets: unbalanced rs`, or to be accepted silently. Giving none
+  is still allowed
+  [#297](https://github.com/ucsd-progsys/liquidhaskell/issues/297)
+  [#2882](https://github.com/ucsd-progsys/liquidhaskell/pull/2882)
 - Suggest class methods, data constructors and reflected functions in scope
   when a name in a specification cannot be resolved, written with the
   qualifier they are in scope with, like `L.int` for a typo `L.it`, or for
