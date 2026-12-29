@@ -25,6 +25,11 @@
   elaborating the refinement with GHC, so the last one shadowed the others
   [#2870](https://github.com/ucsd-progsys/liquidhaskell/issues/2870)
   [#2871](https://github.com/ucsd-progsys/liquidhaskell/pull/2871)
+- Don't panic with `Unexpected empty cases in casesToLg` on `case v of {}`, nor
+  on a match on pattern synonyms, like `Empty` and `:<|` of `Data.Sequence`.
+  Such a match is reported as not exhaustive, even with a `COMPLETE` pragma, and
+  `--no-totality` accepts it
+  [#2878](https://github.com/ucsd-progsys/liquidhaskell/pull/2878)
 - Report an error when a type constructor is given only some of the abstract
   refinements it declares, as in `T <p> a` when `T` declares two. This used to
   panic with `meets: unbalanced rs`, or to be accepted silently. Giving none

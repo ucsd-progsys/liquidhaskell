@@ -1201,6 +1201,7 @@ executable unit-neg
                     , Class4
                     , Coercion2
                     , CompareConstraints
+                    , CompleteSynonyms
                     , Concat1
                     , Concat2
                     , Concat
@@ -1985,6 +1986,7 @@ executable unit-pos-4
                     , Compare2
                     , CompareConstraints
                     , Compare
+                    , CompleteSynonyms
                     , CompoundKindSubstitution
                     , Comprehension
                     , ComprehensionTerm
@@ -2024,6 +2026,7 @@ executable unit-pos-4
                     , Elim_ex_map_1
                     , Elim_ex_map_2
                     , Elim_ex_map_3
+                    , EmptyCaseFunction
                     , Eqelems
                     , Eq_poly_measure
                     , Eval
