@@ -49,6 +49,7 @@ import           Control.Exception.Context
 import           Control.Monad.IO.Class (MonadIO)
 
 import           Data.Coerce
+import           Data.Either                              ( partitionEithers )
 import           Data.Function                            ((&))
 import qualified Data.List                               as L
 import           Data.IORef
@@ -184,9 +185,9 @@ plugin = GHC.defaultPlugin {
   -- It's basically an accidental detail that we only have one type of
   -- breadcrumb at the moment. We don't want to use a `newtype` to
   -- avoid communicating the false intention that a breadcrumb "is" a
-  -- list of `SpecComment`s.
+  -- list of `SpecComment`s, or the errors of the malformed ones.
 data Breadcrumb
-  = Parsed ![SpecComment]
+  = Parsed ![Either Error SpecComment]
 
 breadcrumbsRef :: IORef (Map Module Breadcrumb)
 breadcrumbsRef = unsafePerformIO $ newIORef mempty
@@ -252,7 +253,7 @@ parsedHook _cfg ms parsedResult = do
     -- TODO: we should parse the specs here so we can fail early
     -- (before going through the whole GHC typechecker) if they don't
     -- parse. Alas, LH.filterReportError is TcRn-specific.
-    let specComments = map mkSpecComment $ LH.extractSpecComments (parsedResultModule parsedResult)
+    let specComments = map (fmap mkSpecComment) $ LH.extractSpecComments (parsedResultModule parsedResult)
 
     -- See 'Breadcrumb' for more information.
     _oldBreadcrumb <- swapBreadcrumb thisModule $ Just (Parsed specComments)
@@ -292,17 +293,22 @@ typecheckHook cfg0 ms tcGblEnv = swapBreadcrumb thisModule Nothing >>= \case
   where
     thisModule = ms_mod ms
 
-typecheckHook' :: Config -> ModSummary -> TcGblEnv -> [SpecComment] -> TcM (Maybe TcGblEnv)
+typecheckHook' :: Config -> ModSummary -> TcGblEnv -> [Either Error SpecComment] -> TcM (Maybe TcGblEnv)
 typecheckHook' cfg ms tcGblEnv specComments = do
   debugLog $ "We are in module: " <> show (toStableModule thisModule)
 
-  case parseSpecComments (coerce specComments) of
-    Left errors -> do
-      LH.filterReportErrors thisFile (getFilters cfg) Full errors
-      pure Nothing
-    Right specs ->
-      liquidCheckModule cfg ms tcGblEnv specs
+  if null errors
+    then liquidCheckModule cfg ms tcGblEnv specs
+    else
+      -- Some pragmas, like @--expect-error-containing@, affect how errors are
+      -- reported, so we use those that could be parsed.
+      withPragmas cfg [ s | Pragma s <- specs ] $ \moduleCfg -> do
+        LH.filterReportErrors thisFile (getFilters moduleCfg) Full errors
+        pure Nothing
   where
+    (malformed, wellFormed) = partitionEithers specComments
+    (parseErrors, specs) = parseSpecComments (coerce wellFormed)
+    errors = malformed ++ parseErrors
     thisModule = ms_mod ms
     thisFile = LH.modSummaryHsFile ms
 

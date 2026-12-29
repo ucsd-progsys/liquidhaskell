@@ -61,14 +61,10 @@ import Control.Monad.State
 hsSpecificationP :: GHC.ModuleName -> [BPspec] -> (ModName, BareSpecParsed)
 hsSpecificationP modName specs = (ModName SrcImport modName, mkSpec specs)
 
--- | Parse comments in .hs and .lhs files
-parseSpecComments :: [(SourcePos, String)] -> Either [Error] [BPspec]
-parseSpecComments specComments =
-  case go ([], []) initPStateWithList specComments of
-    ([], specs) ->
-      Right specs
-    (errors, _) ->
-      Left errors
+-- | Parse comments in .hs and .lhs files. Returns the parse errors, together
+-- with the specs of the comments that could be parsed.
+parseSpecComments :: [(SourcePos, String)] -> ([Error], [BPspec])
+parseSpecComments = go ([], []) initPStateWithList
   where
     go :: ([Error], [BPspec])   -- accumulated errors and parsed specs (in reverse order)
        -> PState                -- parser state (primarily infix operator priorities)
