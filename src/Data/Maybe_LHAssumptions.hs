@@ -8,7 +8,7 @@ import GHC.Types_LHAssumptions ()
 {-@
 assume maybe :: v:b -> (a -> b) -> u:(Maybe a) -> {w:b | not (isJust u) => w == v}
 assume isNothing :: v:(Maybe a) -> {b:Bool | not (isJust v) == b}
-assume fromMaybe :: v:a -> u:(Maybe a) -> {x:a | not (isJust u) => x == v}
+assume fromMaybe :: v:a -> u:(Maybe a) -> {x:a | x == (if (isJust u) then (fromJust u) else v)}
 
 assume isJust :: v:(Maybe a) -> {b:Bool | b == isJust v}
 measure isJust :: Maybe a -> Bool
