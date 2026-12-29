@@ -56,14 +56,15 @@ instance F.PPrint Variance where
 
 
 
--- | The variance of each parameter of a type constructor.
---
--- See Note [Synonyms in field types].
 makeTyConVariance :: TyCon -> VarianceInfo
 makeTyConVariance tyCon = varSignToVariance <$> tvs
   where
     tvs = GM.tyConTyVarsDef tyCon
 
+    -- This function and 'dataConsOfTyCon' both expand type synonyms before
+    -- traversing the types, to ensure they agree on which type constructors
+    -- occur in them.
+    -- See Note [Synonyms in field types]
     varsigns = if Ghc.isTypeSynonymTyCon tyCon
                   then go True (Ghc.expandTypeSynonyms $ fromJust $ Ghc.synTyConRhs_maybe tyCon)
                   else L.nub $ concatMap goDCon $ Ghc.tyConDataCons tyCon
@@ -107,6 +108,9 @@ makeTyConVariance tyCon = varSignToVariance <$> tvs
 dataConsOfTyCon :: TyCon -> S.HashSet TyCon
 dataConsOfTyCon = dcs S.empty
   where
+    -- This function and 'makeTyConVariance' both expand type synonyms before
+    -- traversing the types, to ensure they agree on which type constructors
+    -- occur in them.
     -- See Note [Synonyms in field types]
     dcs vis c                 = mconcat $ go vis <$> [Ghc.expandTypeSynonyms (irrelevantMult t) | dc <- Ghc.tyConDataCons c, t <- Ghc.dataConOrigArgTys dc]
     go  vis (FunTy _ _ t1 t2) = go vis t1 `S.union` go vis t2
