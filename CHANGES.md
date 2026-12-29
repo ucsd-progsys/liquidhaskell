@@ -25,6 +25,12 @@
   elaborating the refinement with GHC, so the last one shadowed the others
   [#2870](https://github.com/ucsd-progsys/liquidhaskell/issues/2870)
   [#2871](https://github.com/ucsd-progsys/liquidhaskell/pull/2871)
+- Check the refinements of data and type families, as in `{v:Foo Int | false}`.
+  They were dropped when the arguments of the family had no refinements, so
+  wrong signatures could pass. A refinement that needs the instance of a type
+  family, as in `{v:F Int | v > 0}`, was dropped too and now gives an error
+  [#1519](https://github.com/ucsd-progsys/liquidhaskell/issues/1519)
+  [#2876](https://github.com/ucsd-progsys/liquidhaskell/pull/2876)
 - Don't panic with `Unexpected empty cases in casesToLg` on `case v of {}`, nor
   on a match on pattern synonyms, like `Empty` and `:<|` of `Data.Sequence`.
   Such a match is reported as not exhaustive, even with a `COMPLETE` pragma, and
