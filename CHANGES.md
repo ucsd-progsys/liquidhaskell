@@ -2,6 +2,10 @@
 
 ## Next
 
+- Report where an abstract refinement is applied to a type that isn't a type
+  constructor, as in `(Int -> Int)<{\x -> true}>`. The error had no source
+  location, and with a type synonym of a function type it was a panic
+  [#2872](https://github.com/ucsd-progsys/liquidhaskell/issues/2872)
 - Keep the variables of specs apart from the functions that other modules
   introduce with `define`. With `Data.Set` imported, refinements took a
   parameter named `empty` for the empty set, so a wrong signature could pass.

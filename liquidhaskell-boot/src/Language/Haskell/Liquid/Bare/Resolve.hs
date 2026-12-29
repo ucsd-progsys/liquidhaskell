@@ -481,19 +481,26 @@ bareTCApp :: (Expandable r)
           -> RType RTyCon RTyVar r
 bareTCApp r (Loc l _ c) rs ts | Just rhs <- Ghc.synTyConRhs_maybe c
   = if GM.kindTCArity c < length ts
-      then Ex.throw err -- error (F.showpp err)
-      else tyApp (RT.subsTyVarsMeet su $ RT.ofType rhs) (drop nts ts) rs r
+      then Ex.throw (err arityMsg) -- error (F.showpp err)
+      else case RT.subsTyVarsMeet su $ RT.ofType rhs of
+        t@RApp{}          -> tyApp sp t (drop nts ts) rs r
+        _ | not (null rs) -> Ex.throw (err absRefMsg)
+        t                 -> tyApp sp t (drop nts ts) rs r
     where
        tvs = [ v | (v, b) <- zip (GM.tyConTyVarsDef c) (Ghc.tyConBinders c), GM.isAnonBinder b]
        su  = zipWith (\a t -> (RT.rTyVar a, toRSort t, t)) tvs ts
        nts = length tvs
 
-       err :: Error
-       err = ErrAliasApp (GM.sourcePosSrcSpan l) (pprint c) (Ghc.getSrcSpan c)
-                         (PJ.hcat [ PJ.text "Expects"
-                                  , pprint (GM.realTcArity c)
-                                  , PJ.text "arguments, but is given"
-                                  , pprint (length ts) ] )
+       sp  = GM.sourcePosSrcSpan l
+
+       err :: PJ.Doc -> Error
+       err = ErrAliasApp sp (pprint c) (Ghc.getSrcSpan c)
+
+       arityMsg  = PJ.hcat [ PJ.text "Expects"
+                           , pprint (GM.realTcArity c)
+                           , PJ.text "arguments, but is given"
+                           , pprint (length ts) ]
+       absRefMsg = PJ.text "Abstract refinements can only be applied to type constructors"
 -- TODO expandTypeSynonyms here to
 bareTCApp r (Loc _ _ c) rs ts | Ghc.isFamilyTyCon c && isTrivial t
   = expandRTypeSynonyms (t `RT.strengthen` r)
@@ -503,11 +510,11 @@ bareTCApp r (Loc _ _ c) rs ts
   = RT.rApp c ts rs r
 
 
-tyApp :: Meet r => RType c tv r -> [RType c tv r] -> [RTProp c tv r] -> r
+tyApp :: Meet r => Ghc.SrcSpan -> RType c tv r -> [RType c tv r] -> [RTProp c tv r] -> r
       -> RType c tv r
-tyApp (RApp c ts rs r) ts' rs' r' = RApp c (ts ++ ts') (rs ++ rs') (r `meet` r')
-tyApp t                []  []  r  = t `RT.strengthen` r
-tyApp _                 _  _   _  = panic Nothing "Bare.Type.tyApp on invalid inputs"
+tyApp _  (RApp c ts rs r) ts' rs' r' = RApp c (ts ++ ts') (rs ++ rs') (r `meet` r')
+tyApp _  t                []  []  r  = t `RT.strengthen` r
+tyApp sp _                 _  _   _  = panic (Just sp) "Bare.Type.tyApp on invalid inputs"
 
 expandRTypeSynonyms :: (Expandable r) => RRType r -> RRType r
 expandRTypeSynonyms = RT.ofType . Ghc.expandTypeSynonyms . RT.toType False
