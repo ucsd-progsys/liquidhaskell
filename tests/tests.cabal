@@ -1971,6 +1971,7 @@ executable unit-pos-4
                     , Bounds1
                     , BST000
                     , BST
+                    , ByteStringWord8
                     , Case_lambda_join
                     , CasesToLogic
                     , Cat

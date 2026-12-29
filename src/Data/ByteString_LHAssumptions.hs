@@ -5,6 +5,7 @@ module Data.ByteString_LHAssumptions where
 import Data.ByteString
 import Data.String_LHAssumptions()
 import GHC.Word
+import GHC.Word_LHAssumptions()
 
 {-@
 measure bslen :: ByteString -> { n : Int | 0 <= n }
