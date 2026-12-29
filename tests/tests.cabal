@@ -634,6 +634,8 @@ executable errors
                     , ErrLocation
                     , ErrLocation2
                     , ExtraAbsRefArgs
+                    , FewAbsRefArgs
+                    , FewAbsRefArgsField
                     -- , ExportMeasure0
                     -- , ExportReflect0
                     , Fractional
@@ -770,6 +772,7 @@ executable names-pos
                     , Capture02
                     , ClojurVector
                     , DataFields
+                    , DefineCapture
                     , DefineLenResolve
                     , DependentPairAlias
                     , DependentPairShorthand
@@ -831,6 +834,7 @@ executable names-neg
                       AmbiguousTypeAlias
                     , Assume00
                     , Capture01
+                    , DefineCapture
                     , DuplicatedAliases
                     , Local00
                     , Nat1
@@ -2813,8 +2817,11 @@ executable typeclass-pos
                     , T2838Lib
                     , T2838Reflect
                     , T2838ReflectLib
+                    , T2849
+                    , T2849Import
                     , T2443
                     , T2443PolyKinds
+                    , T2863
 
     build-depends:    base
                     , liquid-prelude
@@ -2858,10 +2865,12 @@ executable typeclass-neg
                     , T2838Lib
                     , T2838Reflect
                     , T2838ReflectLib
+                    , T2849
                     , T2443
                     , T2443PolyKinds
                     , T2836
                     , T2836Unqualified
+                    , T2863
 
     build-depends:    base
                     , liquid-prelude
