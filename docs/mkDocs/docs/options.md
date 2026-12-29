@@ -562,9 +562,9 @@ overriding a potential no-termination flag.
 
 ## Lazy Variables
 
-A variable can be specified as `LAZYVAR`
+A variable can be specified as `lazyvar`
 
-    {-@ LAZYVAR z @-}
+    {-@ lazyvar z @-}
 
 With this annotation the definition of `z` will be checked at the points where
 it is used. For example, with the above annotation the following code is SAFE:
@@ -578,6 +578,9 @@ foo   = if x > 0 then z else x
 
 By default, all the variables starting with `fail` are marked as LAZY, to defer
 failing checks at the point where these variables are used.
+
+The refinement types of lazy variables are ignored. See
+[Lazy Variables](specifications.md#lazy-variables) for more details.
 
 ## No measure fields
 

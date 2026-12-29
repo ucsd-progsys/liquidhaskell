@@ -2,6 +2,16 @@
 
 ## Next
 
+- Fix a stack overflow in the plugin on a parameterised data type that is
+  recursive through a synonym of a synonym, like `data F a = Node a (Ts a)`
+  with `type Ts a = Fs a` and `type Fs a = [F a]`. The variance computation
+  did not expand synonyms and never reached the data type behind them
+  [#2874](https://github.com/ucsd-progsys/liquidhaskell/issues/2874)
+  [#2875](https://github.com/ucsd-progsys/liquidhaskell/pull/2875)
+- Report where an abstract refinement is applied to a type that isn't a type
+  constructor, as in `(Int -> Int)<{\x -> true}>`. The error had no source
+  location, and with a type synonym of a function type it was a panic
+  [#2872](https://github.com/ucsd-progsys/liquidhaskell/issues/2872)
 - Keep the variables of specs apart from the functions that other modules
   introduce with `define`. With `Data.Set` imported, refinements took a
   parameter named `empty` for the empty set, so a wrong signature could pass.
@@ -19,6 +29,17 @@
   signature without holes. The callers that have no signature themselves were
   always checked too
   [#2877](https://github.com/ucsd-progsys/liquidhaskell/pull/2877)
+- Check the refinements of data and type families, as in `{v:Foo Int | false}`.
+  They were dropped when the arguments of the family had no refinements, so
+  wrong signatures could pass. A refinement that needs the instance of a type
+  family, as in `{v:F Int | v > 0}`, was dropped too and now gives an error
+  [#1519](https://github.com/ucsd-progsys/liquidhaskell/issues/1519)
+  [#2876](https://github.com/ucsd-progsys/liquidhaskell/pull/2876)
+- Don't panic with `Unexpected empty cases in casesToLg` on `case v of {}`, nor
+  on a match on pattern synonyms, like `Empty` and `:<|` of `Data.Sequence`.
+  Such a match is reported as not exhaustive, even with a `COMPLETE` pragma, and
+  `--no-totality` accepts it
+  [#2878](https://github.com/ucsd-progsys/liquidhaskell/pull/2878)
 - Report an error when a type constructor is given only some of the abstract
   refinements it declares, as in `T <p> a` when `T` declares two. This used to
   panic with `meets: unbalanced rs`, or to be accepted silently. Giving none
@@ -57,6 +78,10 @@
   output of `--help` and `--version`, and the core dumps show up on Windows
   [#2854](https://github.com/ucsd-progsys/liquidhaskell/issues/2854)
   [#2858](https://github.com/ucsd-progsys/liquidhaskell/pull/2858)
+- Warn when a lazy variable has a signature, since its refinements are neither
+  checked against its definition nor assumed where it is used, and document it
+  [#2854](https://github.com/ucsd-progsys/liquidhaskell/issues/2854)
+  [#2868](https://github.com/ucsd-progsys/liquidhaskell/pull/2868)
 - Fix a panic with `--typeclass` when a signature mentions a poly-kinded type
   constructor, like a class `C a` with a method on `Proxy a` under `PolyKinds`.
   The kind arguments were passed to GHC as visible arguments when elaborating
