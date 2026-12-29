@@ -1196,6 +1196,7 @@ executable unit-neg
                     , CharLiterals
                     , CheckedNum
                     , CheckRefinements
+                    , CheckVarHoles
                     , Class1
                     , Class3
                     , Class4
@@ -1974,6 +1975,7 @@ executable unit-pos-4
                     , Cat
                     , CharLiterals
                     , CheckedNum
+                    , CheckVarCallers
                     , Chunks
                     , Class2
                     , Class

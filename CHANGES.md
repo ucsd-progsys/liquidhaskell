@@ -25,6 +25,10 @@
   elaborating the refinement with GHC, so the last one shadowed the others
   [#2870](https://github.com/ucsd-progsys/liquidhaskell/issues/2870)
   [#2871](https://github.com/ucsd-progsys/liquidhaskell/pull/2871)
+- Leave the callers of a function out of `--check-var` when the function has a
+  signature without holes. The callers that have no signature themselves were
+  always checked too
+  [#2877](https://github.com/ucsd-progsys/liquidhaskell/pull/2877)
 - Check the refinements of data and type families, as in `{v:Foo Int | false}`.
   They were dropped when the arguments of the family had no refinements, so
   wrong signatures could pass. A refinement that needs the instance of a type
