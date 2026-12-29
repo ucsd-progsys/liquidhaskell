@@ -1,4 +1,4 @@
-{-@ LIQUID "--expect-error-containing=len ?a" @-}
+{-@ LIQUID "--expect-error-containing=< GHC.Types_LHAssumptions.len ?" @-}
 {-@ LIQUID "--expect-error-containing=: GHC.Internal.Types.Int | false" @-}
 
 -- | Tests that pattern matching on newtypes does not
