@@ -2,6 +2,13 @@
 
 ## Next
 
+- Keep the variables of specs apart from the functions that other modules
+  introduce with `define`. With `Data.Set` imported, refinements took a
+  parameter named `empty` for the empty set, so a wrong signature could pass.
+  Refinements mentioning a parameter named `rem` were rejected, even without any
+  import. Such a variable now hides the function, which can still be used with a
+  qualified name, as in `P.rem y 2` after `import qualified Prelude as P`
+  [#2867](https://github.com/ucsd-progsys/liquidhaskell/pull/2867)
 - Fix the signatures of inlines with `--typeclass`, as in `const x _ = x`,
   which were checked against the result of the last argument. The arguments
   that Liquid Haskell gives them, `x##1`, `x##2`, ..., were all named `x` when
@@ -12,17 +19,34 @@
   `inline`, `reflect` or `define` annotation. `{-@ measure f @-}` could fail for
   a record field `f` when a let-bound variable had the same name
   [#2879](https://github.com/ucsd-progsys/liquidhaskell/pull/2879)
+- Report an error when a type constructor is given only some of the abstract
+  refinements it declares, as in `T <p> a` when `T` declares two. This used to
+  panic with `meets: unbalanced rs`, or to be accepted silently. Giving none
+  is still allowed
+  [#297](https://github.com/ucsd-progsys/liquidhaskell/issues/297)
+  [#2882](https://github.com/ucsd-progsys/liquidhaskell/pull/2882)
 - Suggest class methods, data constructors and reflected functions in scope
   when a name in a specification cannot be resolved, written with the
   qualifier they are in scope with, like `L.int` for a typo `L.it`, or for
   `it`, with `import qualified Lib as L`
   [#2836](https://github.com/ucsd-progsys/liquidhaskell/issues/2836)
   [#2862](https://github.com/ucsd-progsys/liquidhaskell/pull/2862)
+- Allow class measures like `len` in specifications with `--typeclass`. They
+  were reported as not in scope, because the elaboration of specifications
+  with GHC only knew about the other measures
+  [#2863](https://github.com/ucsd-progsys/liquidhaskell/issues/2863)
+  [#2869](https://github.com/ucsd-progsys/liquidhaskell/pull/2869)
 - Give each wildcard of a measure equation, as in `third (P _ _ z) = z`, its own
   name. They shared one, so LiquidHaskell took the fields they stand for to be
   equal: `{p:P | fa p == 2}`, on the first field, was accepted for `P 1 2 3`,
   and fields of different types made it reject the constructor
   [#2865](https://github.com/ucsd-progsys/liquidhaskell/pull/2865)
+- Allow reflecting functions with `--typeclass` when they use an instance
+  dictionary built from other instances, like `HasInt [Bool]` from
+  `HasInt a => HasInt [a]`. GHC binds such dictionaries at the top level, and
+  they are now inlined in the definition of the reflected function
+  [#2849](https://github.com/ucsd-progsys/liquidhaskell/issues/2849)
+  [#2861](https://github.com/ucsd-progsys/liquidhaskell/pull/2861)
 - Report the failures of Liquid Fixpoint on ill-sorted refinements as errors
   at the location of the code, instead of an internal `Uh oh` error. These
   happen, for instance, with `/` on `Rational` when `Ratio` is embedded as
