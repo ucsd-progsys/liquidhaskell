@@ -22,6 +22,7 @@ import           Liquid.GHC.API                   as Ghc hiding ( Located
                                                                                  , text
                                                                                  , (<+>)
                                                                                  , panic
+                                                                                 , nest
                                                                                  , ($+$)
                                                                                  , empty
                                                                                  )
@@ -160,9 +161,10 @@ checkStratCtor ltycon spec datacon
 ----------------------------------------------------------------------------------------------
 -- | Checking BareSpec ------------------------------------------------------------------------
 ----------------------------------------------------------------------------------------------
-checkBareSpec :: Ms.BareSpec -> Either Diagnostics ()
+-- | Checks a spec, and returns the warnings if there are no errors.
+checkBareSpec :: Ms.BareSpec -> Either Diagnostics [Warning]
 checkBareSpec sp
-  | allChecks == emptyDiagnostics = Right ()
+  | noErrors allChecks = Right (allWarnings allChecks)
   | otherwise = Left allChecks
   where
     allChecks = mconcat [ checkUnique   "measure"    measures
@@ -173,12 +175,26 @@ checkBareSpec sp
                                                      , reflects
                                                      , S.fromList fields
                                                      ]
+                        , mkDiagnostics (lazyVarSigWarnings sp) []
                         ]
     inlines   = S.map (fmap getLHNameSymbol) (Ms.inlines sp)
     hmeasures = S.map (fmap getLHNameSymbol) (Ms.hmeas sp)
     reflects  = S.map (fmap getLHNameSymbol) (Ms.reflects sp)
     measures  = fmap getLHNameSymbol . msName <$> Ms.measures sp
     fields    = map (fmap getLHNameSymbol) $ concatMap dataDeclFields (Ms.dataDecls sp)
+
+-- | Warns about the signatures of lazy variables, which are neither checked
+-- against their definitions nor assumed where the variables are used (#2854).
+lazyVarSigWarnings :: Ms.BareSpec -> [Warning]
+lazyVarSigWarnings spec =
+  [ mkWarning (GM.fSrcSpan t) $
+      text "The signature of the lazy variable" <+> (text "`" <> pprint (val x) <> text "`") <+> text "is ignored"
+        $+$ nest 4 (text "The refinements of lazy variables are not checked, nor assumed where they are used.")
+  | (x, t) <- Ms.sigs spec
+  , val x `S.member` lazyVars
+  ]
+  where
+    lazyVars = S.map val (Ms.lvars spec)
 
 -- | Check that no data constructor is refined both in a @data@ declaration and
 -- with a signature. It would get both types, which could contradict each other.
