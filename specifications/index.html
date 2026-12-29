@@ -3956,6 +3956,17 @@ safeDiv x y
     help = error &quot;lol&quot;
 </code></pre>
 <p>In this example, the <code>lazyvar</code> annotation on <code>help</code> ensures that the check for <code>help</code> is deferred until it is used. Without this annotation, LiquidHaskell would incorrectly report an error like <code>Error: Liquid Type Mismatch</code>.</p>
+<p>The refinement types of lazy variables are ignored: a signature like <code>{-@ help :: {v:Int | v &gt; 0} @-}</code> is not checked against the definition of <code>help</code>, nor assumed where <code>help</code> is used, and LiquidHaskell warns about it. Instead of using <code>lazyvar</code>, the scope of the binding can be reduced to where it is needed, so that it is checked with the conditions that guard its use, and its signature is used:</p>
+<pre><code class="language-haskell">{-@ percent :: Nat -&gt; Nat -&gt; Nat @-}
+percent :: Int -&gt; Int -&gt; Int
+percent done total
+  | total == 0 = 0
+  | otherwise =
+      let {-@ p :: Nat @-}
+          p = (100 * done) `div` total
+       in p
+</code></pre>
+<p>Here the definition of <code>p</code> is checked knowing that <code>total</code> is not zero, and the signature of <code>p</code> is checked too. If <code>p</code> were defined in a <code>where</code> clause, the division would be rejected without <code>lazyvar</code>, and the signature would be ignored with it.</p>
 <h2 id="stratified-types">Stratified Types<a class="headerlink" href="#stratified-types" title="Permanent link">&para;</a></h2>
 <p>Liquid Haskell disallows arbitrary user-defined data types, since some
 can be used to derive inconsistencies in the refinement logic.</p>

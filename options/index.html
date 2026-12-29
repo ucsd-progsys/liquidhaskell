@@ -2755,8 +2755,8 @@ bad = () ? MkF
 <p>LiquidHaskell provides a total Haskell flag that checks both totallity and termination of the program,
 overriding a potential no-termination flag.</p>
 <h2 id="lazy-variables">Lazy Variables<a class="headerlink" href="#lazy-variables" title="Permanent link">&para;</a></h2>
-<p>A variable can be specified as <code>LAZYVAR</code></p>
-<pre><code>{-@ LAZYVAR z @-}
+<p>A variable can be specified as <code>lazyvar</code></p>
+<pre><code>{-@ lazyvar z @-}
 </code></pre>
 <p>With this annotation the definition of <code>z</code> will be checked at the points where
 it is used. For example, with the above annotation the following code is SAFE:</p>
@@ -2767,6 +2767,8 @@ it is used. For example, with the above annotation the following code is SAFE:</
 </code></pre>
 <p>By default, all the variables starting with <code>fail</code> are marked as LAZY, to defer
 failing checks at the point where these variables are used.</p>
+<p>The refinement types of lazy variables are ignored. See
+<a href="../specifications/#lazy-variables">Lazy Variables</a> for more details.</p>
 <h2 id="no-measure-fields">No measure fields<a class="headerlink" href="#no-measure-fields" title="Permanent link">&para;</a></h2>
 <p><strong>Options:</strong> <code>no-measure-fields</code></p>
 <p>When a data type is refined, Liquid Haskell automatically turns the data constructor fields into measures.
