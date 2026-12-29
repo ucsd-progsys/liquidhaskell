@@ -2,6 +2,12 @@
 
 ## Next
 
+- Fix a stack overflow in the plugin on a parameterised data type that is
+  recursive through a synonym of a synonym, like `data F a = Node a (Ts a)`
+  with `type Ts a = Fs a` and `type Fs a = [F a]`. The variance computation
+  did not expand synonyms and never reached the data type behind them
+  [#2874](https://github.com/ucsd-progsys/liquidhaskell/issues/2874)
+  [#2875](https://github.com/ucsd-progsys/liquidhaskell/pull/2875)
 - Report where an abstract refinement is applied to a type that isn't a type
   constructor, as in `(Int -> Int)<{\x -> true}>`. The error had no source
   location, and with a type synonym of a function type it was a panic
