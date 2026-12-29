@@ -71,7 +71,7 @@ import           Control.Monad.Except (ExceptT, runExceptT, throwError)
 import           Control.Monad ((<=<), mplus, unless, void)
 import           Control.Monad.Identity
 import           Control.Monad.State.Strict
-import           Data.Bifunctor (first, second)
+import           Data.Bifunctor (bimap, first, second)
 import qualified Data.Char                               as Char
 import           Data.Coerce (coerce)
 import           Data.Data (Data, gmapM)
@@ -187,6 +187,12 @@ resolveLHNames cfg dflags thisModule localVars impMods globalRdrEnv bareSpec0 de
       let sp0' = sp0
                    { dataDecls  = map resolveDataDeclHeadName (dataDecls  sp0)
                    , newtyDecls = map resolveDataDeclHeadName (newtyDecls sp0)
+                   , hmeas      = HS.map resolveTopLevelVar (hmeas sp0)
+                   , inlines    = HS.map resolveTopLevelVar (inlines sp0)
+                   , reflects   = HS.map resolveTopLevelVar (reflects sp0)
+                   , opaqueReflects = HS.map resolveTopLevelVar (opaqueReflects sp0)
+                   , asmReflectSigs = map (bimap resolveTopLevelVar resolveTopLevelVar) (asmReflectSigs sp0)
+                   , defines    = map (first resolveTopLevelVar) (defines sp0)
                    }
 
       -- First resolution pass: A generic traversal that resolves names
@@ -287,6 +293,15 @@ resolveLHNames cfg dflags thisModule localVars impMods globalRdrEnv bareSpec0 de
               [e] -> LHNResolved (LHRGHC (GHC.greName e)) s <$ lname
               _   -> lname  -- leave unresolved; normal pass will handle it
           _ -> lname  -- already resolved or not a TyCon name
+
+    -- | Only fields and top-level functions can be lifted to the logic, so
+    -- 'resolveLHName' must not pick a local variable that has the same name.
+    resolveTopLevelVar lname = case val lname of
+        LHNUnresolved ns@(LHVarName _) s
+          | not (isDataCon s)
+          , [e] <- maybeDropImported ns $ GHC.lookupGRE globalRdrEnv (mkLookupGRE ns s) ->
+            LHNResolved (LHRGHC (GHC.greName e)) s <$ lname
+        _ -> lname  -- leave unresolved; normal pass will handle it
 
     resolveLHName lname =
       case val lname of

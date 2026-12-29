@@ -25,6 +25,10 @@
   elaborating the refinement with GHC, so the last one shadowed the others
   [#2870](https://github.com/ucsd-progsys/liquidhaskell/issues/2870)
   [#2871](https://github.com/ucsd-progsys/liquidhaskell/pull/2871)
+- Don't take a local variable for the field or function of a `measure`,
+  `inline`, `reflect` or `define` annotation. `{-@ measure f @-}` could fail for
+  a record field `f` when a let-bound variable had the same name
+  [#2879](https://github.com/ucsd-progsys/liquidhaskell/pull/2879)
 - Leave the callers of a function out of `--check-var` when the function has a
   signature without holes. The callers that have no signature themselves were
   always checked too
