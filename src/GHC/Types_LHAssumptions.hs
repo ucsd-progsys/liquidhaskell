@@ -19,9 +19,16 @@ embed Float   as real
 embed Float#   as real
 embed Word    as int
 embed Word#    as int
+embed Word8#   as int
+embed Word16#  as int
+embed Word32#  as int
 embed Word64#  as int
 embed Int     as int
 embed Int#     as int
+embed Int8#    as int
+embed Int16#   as int
+embed Int32#   as int
+embed Int64#   as int
 embed Char    as Char
 embed Char#    as Char
 embed Addr#    as Str
