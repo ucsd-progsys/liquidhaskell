@@ -1,4 +1,4 @@
-{-@ LIQUID "--expect-error-containing=which the logic drops without --typeclass" @-}
+{-@ LIQUID "--expect-error-containing=which cannot be used in the logic without --typeclass" @-}
 {-@ LIQUID "--expect-error-containing=T2443Opaque.hs:15:20" @-}
 
 -- | Without @--typeclass@, opaque-reflecting a method would give @a@ and @b@

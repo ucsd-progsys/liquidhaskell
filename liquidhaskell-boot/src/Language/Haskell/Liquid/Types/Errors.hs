@@ -1145,7 +1145,7 @@ ppError' _ dCtx (ErrDictSpec _ v f)
   = text "Cannot use" <+> ppTicks f <+> text "in the specification of" <+> ppTicks v
         $+$ dCtx
         $+$ nest 4 (vcat
-              [ text "It takes class dictionaries, which the logic drops without --typeclass."
+              [ text "It takes class dictionaries, which cannot be used in the logic without --typeclass."
               , text "Add {-@ LIQUID \"--typeclass\" @-} to use it in specifications."
               ])
 

@@ -2,9 +2,9 @@
 {-@ LIQUID "--reflection" @-}
 {-@ LIQUID "--ple" @-}
 
--- | Without @--typeclass@, the logic would drop the dictionaries in the
--- definitions of @g1@ and @g2@, and @claim@ would be proved even though it
--- is @False@ at runtime. They are imported without their definitions (#2443).
+-- | Without @--typeclass@, @g1@ and @g2@ are imported without their
+-- definitions, which only differ in the dictionaries they use. @claim@ cannot
+-- be proved, and it is @False@ at runtime (#2443).
 module T2443Import where
 
 import T2443ImportLib

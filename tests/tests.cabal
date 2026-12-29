@@ -676,6 +676,9 @@ executable errors
                     , T1498
                     , T2346
                     , T2443NoTypeclass
+                    , T2443ImplicitParam
+                    , T2443CallStack
+                    , T2443Undefined
                     , T2443Opaque
                     , T2443EtaReduced
                     , T2650

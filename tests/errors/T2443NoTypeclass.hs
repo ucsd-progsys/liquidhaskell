@@ -1,11 +1,11 @@
-{-@ LIQUID "--expect-error-containing=which the logic drops without --typeclass" @-}
+{-@ LIQUID "--expect-error-containing=which cannot be used in the logic without --typeclass" @-}
 {-@ LIQUID "--expect-error-containing=T2443NoTypeclass.hs:17:13" @-}
 {-@ LIQUID "--reflection" @-}
 
--- | Without @--typeclass@, the logic drops the dictionaries, so both
--- branches of @r@ would get the same definition, and @claim@ would be
--- accepted even though it is @False@ at runtime. Reflecting functions that
--- pass dictionaries is rejected instead (#2443).
+-- | Without @--typeclass@, reflecting functions that use dictionaries is
+-- rejected. The branches of @r@ only differ in the dictionaries, so @claim@
+-- would be accepted without them, even though it is @False@ at runtime
+-- (#2443).
 module T2443NoTypeclass where
 
 class C a where

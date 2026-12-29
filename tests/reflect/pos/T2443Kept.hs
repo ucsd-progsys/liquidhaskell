@@ -1,20 +1,10 @@
 {-@ LIQUID "--reflection" @-}
 {-@ LIQUID "--ple"        @-}
 
--- | Without @--typeclass@, functions can still be reflected when their
--- dictionaries carry no choice of instance: implicit parameters like
--- 'HasCallStack', equalities, and embedded classes like 'Ord' (#2443).
+-- | Without @--typeclass@, functions can still be reflected when they only use
+-- equalities, the dictionaries of embedded classes like 'Ord', and the call
+-- stacks passed to 'error', which is not reachable (#2443).
 module T2443Kept where
-
-import GHC.Stack (HasCallStack)
-
-{-@ reflect inc @-}
-inc :: HasCallStack => Int -> Int
-inc x = x + 1
-
-{-@ reflect withStack @-}
-withStack :: HasCallStack => Int -> Int
-withStack x = inc x
 
 {-@ reflect incEq @-}
 incEq :: a ~ Int => a -> Int
@@ -24,6 +14,12 @@ incEq x = x + 1
 withOrd :: Ord a => a -> a -> Bool
 withOrd x y = x < y
 
-{-@ kept :: { withStack 1 == 2 && withOrd 1 2 } @-}
+{-@ reflect hd @-}
+{-@ hd :: { xs:[a] | len xs > 0 } -> a @-}
+hd :: [a] -> a
+hd (x:_) = x
+hd []    = error "empty"
+
+{-@ kept :: { withOrd 1 2 && hd [3] == 3 } @-}
 kept :: ()
 kept = ()

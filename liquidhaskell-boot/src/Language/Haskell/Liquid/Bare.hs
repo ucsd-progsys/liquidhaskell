@@ -520,8 +520,8 @@ collectAllDataCons cbs =
 -- | Without @--typeclass@, the classes lifted by the dependencies are not used
 -- (#2838). The reflected functions of the dependencies whose definitions pass
 -- the dictionaries of instances are imported without their definitions, since
--- the logic would drop the dictionaries, and calls with different instances
--- could be proved equal (#2443).
+-- calls with different instances could be proved equal if the dictionaries were
+-- erased (#2443).
 depLiftedClasses :: Config -> Bare.Env -> [(ModName, Ms.BareSpec)] -> [Ghc.Class]
 depLiftedClasses cfg env specs
   | typeclass cfg = []
@@ -580,22 +580,21 @@ dropDictsSig cs specs sig
        in F.pAnd [ c | c <- F.conjuncts e, not (usesDictsExpr ds c) ]
 
 -- | Without @--typeclass@, the module cannot opaque-reflect functions with
--- dictionaries that the logic drops, since calls with different instances
--- could be proved equal (#2443).
+-- parameters for dictionaries of classes that are not embedded, since calls
+-- with different instances could be proved equal (#2443).
 checkOpaqueDicts :: Config -> Bare.Env -> Ms.BareSpec -> [Error]
 checkOpaqueDicts cfg env spec
   | typeclass cfg = []
   | otherwise =
-      [ ErrHMeas (GM.fSrcSpan x) (pprint (val x)) (Bare.droppedDictMsg d)
+      [ ErrHMeas (GM.fSrcSpan x) (pprint (val x)) (Bare.nonEmbeddedDictMsg d)
       | x <- S.toList (Ms.opaqueReflects spec)
       , Right v <- [Bare.lookupGhcIdLHName env x]
-      , d : _ <- [Bare.droppedDictParams (Ghc.varType v)]
+      , d : _ <- [Bare.nonEmbeddedDictParams (Ghc.varType v)]
       ]
 
 -- | Without @--typeclass@, the specifications of the module cannot use the
--- reflected functions of the dependencies that take dictionaries, since the
--- logic drops the dictionaries, and calls with different instances could be
--- proved equal (#2443).
+-- reflected functions of the dependencies that take dictionaries, since calls
+-- with different instances could be proved equal (#2443).
 checkDictSpecs :: S.HashSet F.Symbol -> [Ms.BareSpec] -> GhcSpecSig -> [Error]
 checkDictSpecs cs specs sig
   | S.null cs = []

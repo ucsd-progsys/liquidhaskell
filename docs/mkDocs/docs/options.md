@@ -729,6 +729,18 @@ reflected opaquely (see [Opaque reflection](#opaque-reflection)). Classes
 defined in other modules are only lifted if the module that defines them is
 checked with `--typeclass`.
 
+Without `--typeclass`, class dictionaries cannot be used in the logic, because
+calls that only differ in the instance could be proved equal. LiquidHaskell
+rejects reflecting a function whose definition uses a dictionary,
+opaque-reflecting a function with a class constraint, and using in a
+specification an imported reflected function with a class constraint. The
+classes `Eq` and `Ord`, and the numeric classes like `Num`, are an exception,
+and can be used without `--typeclass`.
+
+Implicit parameters, like the one of `HasCallStack`, are rejected in the same
+way, since the result of a function can depend on them. This includes calls to
+`undefined`, but calls to `error` are still allowed.
+
 If a method cannot be reflected, for instance because the termination check
 fails on a recursive instance, it can be defined with a function, which is then
 reflected opaquely:
