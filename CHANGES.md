@@ -2,6 +2,10 @@
 
 ## Next
 
+- Specify the functions of `Data.Vector.Unboxed` that have a boxed counterpart
+  in `liquid-vector`, and a few more. The measure `uvlen` gives the length.
+  Indices were not checked at all, so `v U.! 0` passed on any `v`
+  [#786](https://github.com/ucsd-progsys/liquidhaskell/issues/786)
 - Fix a stack overflow in the plugin on a parameterised data type that is
   recursive through a synonym of a synonym, like `data F a = Node a (Ts a)`
   with `type Ts a = Fs a` and `type Fs a = [F a]`. The variance computation
