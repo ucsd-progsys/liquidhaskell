@@ -1661,13 +1661,20 @@ expandProductType :: (PPrint r, IsReft r, SubsTy RTyVar (RType RTyCon RTyVar NoR
                       ReftBind r ~ Symbol, ReftVar r ~ Symbol, Variable r ~ Symbol)
                   => Var -> RType RTyCon RTyVar r -> RType RTyCon RTyVar r
 expandProductType x t
-  | isTrivial'      = t
-  | otherwise       = fromRTypeRep $ trep {ty_binds = xs', ty_info=is', ty_args = ts', ty_refts = rs'}
+  | or unpacked     = fromRTypeRep $ trep {ty_binds = xs', ty_info=is', ty_args = ts', ty_refts = rs'}
+  | otherwise       = t
      where
-      isTrivial'    = ofType (varType x) == toRSort t
+      -- Only the fields that GHC unpacks are split. The constraints of the
+      -- constructor come first, and GHC gives no bang for them.
+      unpacked      = replicate (length τs - length bangs) False ++ bangs
+      bangs         = [ case b of { HsUnpack _ -> True; _ -> False }
+                      | Just dc <- [isDataConWorkId_maybe x], b <- dataConImplBangs dc ]
       τs            = map irrelevantMult $ fst $ splitFunTys $ snd $ splitForAllTyCoVars $ toType False t
       trep          = toRTypeRep t
-      (xs',is',ts',rs') = unzip4 $ concatMap mkProductTy $ zip5 τs (ty_binds trep) (ty_info trep) (ty_args trep) (ty_refts trep)
+      (xs',is',ts',rs') = unzip4 $ concat $ zipWith split unpacked $
+        zip5 τs (ty_binds trep) (ty_info trep) (ty_args trep) (ty_refts trep)
+      split True  a = mkProductTy a
+      split False (_, y, i, ty, r) = [(y, i, ty, r)]
 
 -- splitFunTys :: Type -> ([Type], Type)
 
@@ -1685,7 +1692,11 @@ mkProductTy :: forall t r. (IsReft t, IsReft r)
 mkProductTy (τ, x, i, t, r) = maybe [(x, i, t, r)] f (deepSplitProductType menv τ)
   where
     f    :: DataConAppContext -> [(Symbol, RFInfo, RType RTyCon RTyVar r, t)]
-    f    DataConAppContext{..} = map ((dummySymbol, defRFInfo, , trueReft) . ofType . fst) dcac_arg_tys
+    f    DataConAppContext{..} =
+      [ (y, defRFInfo, ofType ty, trueReft) | (y, (ty, _)) <- zip (names dcac_arg_tys) dcac_arg_tys ]
+    -- The fields need different names. Otherwise, they would be equal in the logic.
+    names [_] = [x]
+    names _   = intSymbol x <$> [(1 :: Int) ..]
     menv = (emptyFamInstEnv, emptyFamInstEnv)
 
 -- Copied from GHC 9.0.2.
