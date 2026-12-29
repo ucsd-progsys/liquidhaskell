@@ -56,28 +56,9 @@ instance F.PPrint Variance where
 
 
 
--- | The variance of each parameter of a type constructor, from the
--- positions at which the parameters occur in the fields of its constructors.
+-- | The variance of each parameter of a type constructor.
 --
--- Note [Synonyms in field types]
--- ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
--- Field types are expanded before the walk, here and in 'dataConsOfTyCon'.
--- The walk stops at a reference to the constructor itself and treats a
--- reference to a mutually recursive constructor as bivariant, and both
--- tests compare constructors as written.  A field whose type goes through a
--- synonym of a synonym, as in
---
--- > type Fs a = [F a]
--- > type Ts a = Fs a
--- > data F a = Node a (Ts a) | Leaf a
---
--- passes neither: the walk from @F@ reaches @Ts@, follows its right-hand
--- side to @Fs@, and from there to @F@ again, while 'dataConsOfTyCon' finds
--- only @Ts@ reachable from @F@, which has no constructors to look into, so
--- @Fs@ and @F@ are not mutually recursive and the walk recurses for ever.
--- Expanded, the field reads @[F a]@ and the walk stops at @F@.  A type with
--- no parameter was spared only because the 'zipWith' over its arguments
--- never forced the recursive call.
+-- See Note [Synonyms in field types].
 makeTyConVariance :: TyCon -> VarianceInfo
 makeTyConVariance tyCon = varSignToVariance <$> tvs
   where
@@ -141,3 +122,39 @@ dataConsOfTyCon = dcs S.empty
     go  _   (CoercionTy _)  = S.empty
     go  vis (CastTy t _)    = go vis t
 
+{- Note [Synonyms in field types]
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+Think of the type constructors as the nodes of a graph, with an edge from @A@
+to @B@ when @B@ occurs in the type of a field of @A@. No such graph is built.
+'makeTyConVariance' follows its edges by recursion, depth first, and relies on
+'dataConsOfTyCon' to tell it which edges lead into a cycle. The graph has a
+cycle wherever types are recursive.
+
+The two functions have to agree on what the edges are. Left to themselves
+they would not agree on the edges out of a type synonym.
+
+* 'dataConsOfTyCon' looks only at the fields of data constructors. A synonym
+  has no data constructors, so the function finds nothing and concludes that
+  the synonym leads nowhere.
+* 'makeTyConVariance' has a separate case for a synonym, which looks at its
+  right hand side. So it concludes that the synonym leads to whatever type
+  constructors appear there.
+
+Here the second field of @Node@ goes through two synonyms.
+
+> type Fs a = [F a]
+> type Ts a = Fs a
+> data F a = Node a (Ts a) | Leaf a
+
+If that field were traversed as written, @Ts a@, 'makeTyConVariance' would go
+from @F@ to @Ts@, on to @Fs@ and back to @F@, a cycle. 'dataConsOfTyCon'
+would see no edge from @Ts@ to @Fs@, so it would not report the cycle, and the
+recursion would go round it for ever.
+
+So both functions expand the synonyms in every type with 'expandTypeSynonyms'
+before traversing it, and neither then meets a synonym inside a type. The
+second field of @Node@ reads @[F a]@, with @F@ under the list constructor. The
+recursion stops there, as @F@ is the constructor it started from.
+
+See tests/pos/SynonymOfSynonymParam.hs.
+-}
