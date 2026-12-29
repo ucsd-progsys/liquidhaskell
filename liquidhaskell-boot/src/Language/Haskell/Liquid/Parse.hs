@@ -421,7 +421,7 @@ bbaseP :: Parser (ReftV LocSymbol -> BareTypeParsed)
 bbaseP
   =  holeRefP  -- Starts with '_'
  <|> liftM2 bLst (brackets (optional bareTypeP)) predicatesP
- <|> liftM2 bTup (parens $ sepBy (maybeBind bareTypeP) comma) predicatesP
+ <|> liftM3 bTup getSourcePos (parens $ sepBy (maybeBind bareTypeP) comma) predicatesP
  <|> try parseHelper  -- starts with lower
  <|> liftM4 bCon bTyConP predicatesP (many bareTyArgP) mmonoPredicateP
            -- starts with "'" or upper case char
@@ -467,7 +467,7 @@ bbaseNoAppP :: Parser (ReftV LocSymbol -> BareTypeParsed)
 bbaseNoAppP
   =  holeRefP
  <|> liftM2 bLst (brackets (optional bareTypeP)) predicatesP
- <|> liftM2 bTup (parens $ sepBy (maybeBind bareTypeP) comma) predicatesP
+ <|> liftM3 bTup getSourcePos (parens $ sepBy (maybeBind bareTypeP) comma) predicatesP
  <|> try (liftM4 bCon bTyConP predicatesP (return []) (return $ Pr []))
  <|> liftM2 bRVar (bTyVar <$> located lowerIdP) monoPredicateP
  <?> "bbaseNoAppP"
@@ -763,26 +763,28 @@ bLst Nothing  rs r = RApp (mkBTyCon $ dummyLoc $ makeUnresolvedLHName (LHTcName 
 
 -- | Makes the representation of a tuple type.
 bTup
+  -- | Position of the tuple, for error messages.
+  :: SourcePos
   -- | Types of the tuple components, with an optional binding.
-  :: [(Maybe Symbol, BareTypeParsed)]
+  -> [(Maybe Symbol, BareTypeParsed)]
   -- | Abstract predicates of the tuple if any, like @r@ in @(a :: ta, tb) <r>@
   -> [RTPropV LocSymbol BTyCon BTyVar (UReftV LocSymbol)]
   -- | Refinement type for the tuple, like @{v:_|q}@ in @{v:(a :: ta, tb) | q}@
   -> ReftV LocSymbol
   -> BareTypeParsed
-bTup [(_,t)] rs r
+bTup pos [(_,t)] rs r
   | not (null rs)
   = case appendRProps t rs of
       Just t' | isTauto (fmap val r) -> t'
               | otherwise            -> t' `strengthenUReft` reftUReft r
-      Nothing -> uError $ ErrOther GHC.noSrcSpan $ PJ.vcat
+      Nothing -> uError $ ErrOther (sourcePosSrcSpan pos) $ PJ.vcat
         [ PJ.text "Cannot apply abstract refinement arguments to a non-constructor type."
         , PJ.text "Abstract refinements can only be applied to type constructors, e.g."
         , PJ.text "    (T a b) <p>"
         ]
   | isTauto (fmap val r)  = t
   | otherwise  = t `strengthenUReft` reftUReft r
-bTup ts rs r
+bTup _ ts rs r
   | all (Mb.isNothing . fst) ts || length ts < 2
   = RApp
       (mkBTyCon $ dummyLoc $ makeUnresolvedLHName (LHTcName LHAnyModuleNameF) $ tyTupleSizedSymbol (length ts))

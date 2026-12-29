@@ -584,7 +584,9 @@ executable errors
       buildable:      False
 
     other-modules:
-                      BadAliasApp
+                      AbsRefFunSynonym
+                    , AbsRefFunType
+                    , BadAliasApp
                     -- , BadPragma0
                     -- , BadPragma1
                     -- , BadPragma2
@@ -1195,11 +1197,13 @@ executable unit-neg
                     , CharLiterals
                     , CheckedNum
                     , CheckRefinements
+                    , CheckVarHoles
                     , Class1
                     , Class3
                     , Class4
                     , Coercion2
                     , CompareConstraints
+                    , CompleteSynonyms
                     , Concat1
                     , Concat2
                     , Concat
@@ -1351,6 +1355,7 @@ executable unit-neg
                     , T1490
                     , T1498A
                     , T1498
+                    , T1519
                     , T1546
                     , T1553A
                     , T1553
@@ -1628,6 +1633,7 @@ executable unit-pos-2
                     , LambdaEvalTiny
                     , LazyWhere1
                     , LazyWhere
+                    , T2854LazySig
                     , Lets
                     , Lex
                     , ListAnf
@@ -1749,6 +1755,7 @@ executable unit-pos-3
                     , T1363
                     , T1461
                     , T1498
+                    , T1519
                     , T1543
                     , T1544
                     , T1547
@@ -1883,6 +1890,7 @@ executable unit-pos-3
                     , ZipW1
                     , ZipW2
                     , ZipW
+                    , SynonymOfSynonymParam
                     --- IGNORED
                     -- , Variance
 
@@ -1968,6 +1976,7 @@ executable unit-pos-4
                     , Cat
                     , CharLiterals
                     , CheckedNum
+                    , CheckVarCallers
                     , Chunks
                     , Class2
                     , Class
@@ -1982,6 +1991,7 @@ executable unit-pos-4
                     , Compare2
                     , CompareConstraints
                     , Compare
+                    , CompleteSynonyms
                     , CompoundKindSubstitution
                     , Comprehension
                     , ComprehensionTerm
@@ -2021,6 +2031,7 @@ executable unit-pos-4
                     , Elim_ex_map_1
                     , Elim_ex_map_2
                     , Elim_ex_map_3
+                    , EmptyCaseFunction
                     , Eqelems
                     , Eq_poly_measure
                     , Eval
