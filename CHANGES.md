@@ -2,6 +2,11 @@
 
 ## Next
 
+- Load the specs of `GHC.Word` with those of `Data.ByteString`. Depending on the
+  order in which the modules of `liquidhaskell` were compiled, a module that
+  imports `Data.ByteString` but not `Data.Word` could stop with "The sort
+  GHC.Internal.Word.Word8 is not numeric"
+  [#2889](https://github.com/ucsd-progsys/liquidhaskell/pull/2889)
 - Fix a stack overflow in the plugin on a parameterised data type that is
   recursive through a synonym of a synonym, like `data F a = Node a (Ts a)`
   with `type Ts a = Fs a` and `type Fs a = [F a]`. The variance computation
