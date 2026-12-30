@@ -26,7 +26,9 @@ module Language.Haskell.Liquid.Transforms.Rewrite
 
 import           Liquid.GHC.API as Ghc hiding (get, showPpr)
 import           Language.Haskell.Liquid.GHC.TypeRep ()
+import           Data.Bifunctor (first)
 import           Data.Maybe     (fromMaybe, isJust, listToMaybe, mapMaybe)
+import           Control.Monad (zipWithM)
 import           Control.Monad.State hiding (lift)
 import           Language.Haskell.Liquid.Misc (Nat)
 import           Language.Haskell.Liquid.GHC.Misc (unTickExpr, isTupleId, mkAlive)
@@ -482,11 +484,11 @@ inlineRecTuples scopeFvs xes0 = go xes0
       | Just (as, nrbinds, monos, ms) <- recTuple e
       , not (t `elemVarSet` scopeFvs)
       , not (any (elemVarSet t . Ghc.exprFreeVars . snd) others)
-      = Just $ others ++ polyBinds as nrbinds monos [ (m, v) | (v, i) <- sels, m : _ <- [drop i ms] ]
+      = Just $ others ++ polyBinds as nrbinds monos [ (m, v) | (v, is) <- sels, Just m <- [lookup is ms] ]
       | otherwise
       = Nothing
       where
-        sels = [ (v, i) | (v, e') <- xes, Just (_, scrut, i) <- [tupleSelector e'], (Var t', _) <- [collectArgs scrut], t' == t ]
+        sels = [ (v, is) | (v, e') <- xes, Just (_, scrut, is) <- [tupleSelector e'], (Var t', _) <- [collectArgs scrut], t' == t ]
         others = [ xe | xe@(x, _) <- xes, x /= t, x `notElem` map fst sels ]
 
     polyBinds as nrbinds monos exports =
@@ -500,30 +502,51 @@ inlineRecTuples scopeFvs xes0 = go xes0
 -- | @recTuple e@ is @(as, bs, ves, vs)@ if @e@ has the form
 --
 -- > \as -> let bs in letrec ves in (vs)
-recTuple :: CoreExpr -> Maybe ([Var], [CoreBind], [(Id, CoreExpr)], [Id])
+--
+-- Each of @vs@ comes with its position in the tuple. This is a path of
+-- indices, as GHC nests tuples when there are more than 64 components.
+recTuple :: CoreExpr -> Maybe ([Var], [CoreBind], [(Id, CoreExpr)], [([Int], Id)])
 recTuple e
   | (nrbinds, Let (Rec monos) body) <- collectNonRecLets e'
-  , (Var c, args) <- collectArgs body
-  , isTupleId c
-  , Just ms <- mapM isVar (filter (not . isTypeArg) args)
-  , all (`elem` map fst monos) ms
+  , Just ms <- tupleVars body
+  , all ((`elem` map fst monos) . snd) ms
   = Just (as, nrbinds, monos, ms)
   | otherwise
   = Nothing
   where
     (as, e') = collectBinders e
 
--- | @tupleSelector e@ is @(as, e0, i)@ if @e@ has the form
+    tupleVars e0
+      | (Var c, args) <- collectArgs e0
+      , isTupleId c
+      = concat <$> zipWithM component [0 ..] (filter (not . isTypeArg) args)
+      | otherwise
+      = Nothing
+
+    component i arg
+      | Just v <- isVar arg = Just [([i], v)]
+      | otherwise = fmap (first (i :)) <$> tupleVars arg
+
+-- | @tupleSelector e@ is @(as, e0, [i])@ if @e@ has the form
 --
 -- > \as -> case e0 of (x0, .., xn) -> xi
-tupleSelector :: CoreExpr -> Maybe ([Var], CoreExpr, Int)
+--
+-- When @e0@ selects from a tuple in the same way, the result is the
+-- scrutinee of @e0@ and the path of indices from there.
+tupleSelector :: CoreExpr -> Maybe ([Var], CoreExpr, [Int])
 tupleSelector e
-  | (as, Case scrut _ _ [Alt (DataAlt c) xs (Var x)]) <- collectBinders e
-  , Ghc.isTupleDataCon c
-  , Just i <- L.elemIndex x xs
-  = Just (as, scrut, i)
+  | Just (scrut, is) <- path e'
+  = Just (as, scrut, is)
   | otherwise
   = Nothing
+  where
+    (as, e') = collectBinders e
+
+    path (Case scrut _ _ [Alt (DataAlt c) xs (Var x)])
+      | Ghc.isTupleDataCon c
+      , Just i <- L.elemIndex x xs
+      = Just $ maybe (scrut, [i]) (fmap (++ [i])) (path scrut)
+    path _ = Nothing
 
 {- Note [Wrappers in recursive groups]
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
@@ -625,6 +648,10 @@ with an alias, a selector that no member of the group calls is a binding in
 the scope of the group, where it would count as another use of @ds@.
 'floatInAliasesAndSelectors' moves such selectors into the group first.
 
+GHC has no tuple with more than 64 components. For a group with more such
+bindings than that, it nests tuples, and each selector is a @case@ on the
+result of another. 'recTuple' and 'tupleSelector' follow the nesting.
+
 See tests:
 
 * tests/terminate/pos/PartialSigs1Of2Where.hs
@@ -634,6 +661,7 @@ See tests:
 * tests/terminate/pos/PartialSigs1Of3Top.hs
 * tests/terminate/pos/PartialSigs1Of3PolyWhere.hs
 * tests/terminate/pos/PartialSigs1Of3PolyTop.hs
+* tests/terminate/pos/PartialSigs1Of66PolyWhere.hs
 -}
 
 collectNonRecLets :: Expr t -> ([Bind t], Expr t)
