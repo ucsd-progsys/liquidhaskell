@@ -22,7 +22,10 @@ import Language.Haskell.Liquid.ProofCombinators ((===), (***), QED(Admit, QED), 
 -- In an ideal world, we would be able to use the original definitions
 -- from base, and still would be able to use PLE.
 --
-import Prelude hiding ((!!), (++), asTypeOf, concat, const, drop, foldr, id, map, take, reverse)
+import Prelude hiding ((!!), (++), asTypeOf, concat, const, drop, foldr, id, length, map, take, reverse)
+-- The `length` of lists, instead of the one of `Foldable`, which would need a
+-- dictionary in the reflected functions that use it (#2443).
+import GHC.List (length)
 
 -- The following infixr directives are processed by Liquid Haskell.
 --

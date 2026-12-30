@@ -1,4 +1,5 @@
 {-@ LIQUID "--reflect" @-}
+{-@ LIQUID "--typeclass" @-}
 
 module T1603 where
 

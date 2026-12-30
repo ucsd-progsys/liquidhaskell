@@ -32,7 +32,6 @@ import           Language.Fixpoint.Utils.Files              as Files
 import           Language.Fixpoint.Misc                     as Misc
 import           Language.Fixpoint.Types                    hiding (dcFields, DataDecl, Error, panic)
 import qualified Language.Fixpoint.Types                    as F
-import qualified Language.Fixpoint.Types.Visitor            as F (mapExprOnExpr)
 import qualified Language.Haskell.Liquid.Misc               as Misc -- (nubHashOn)
 import qualified Language.Haskell.Liquid.GHC.Misc           as GM
 import qualified Liquid.GHC.API            as Ghc
@@ -58,6 +57,7 @@ import qualified Language.Haskell.Liquid.Bare.Expand        as Bare
 import qualified Language.Haskell.Liquid.Bare.Measure       as Bare
 import qualified Language.Haskell.Liquid.Bare.Plugged       as Bare
 import qualified Language.Haskell.Liquid.Bare.Axiom         as Bare
+import qualified Language.Haskell.Liquid.Bare.Dictionaries  as Bare
 import qualified Language.Haskell.Liquid.Bare.ToBare        as Bare
 import qualified Language.Haskell.Liquid.Bare.Class         as Bare
 import qualified Language.Haskell.Liquid.Bare.Check         as Bare
@@ -239,18 +239,19 @@ makeGhcSpec0 stratNames cfg ghcTyLookupEnv tcg instEnvs lenv localVars src lmap 
   -- NB: we first compute a measure environment w/o the opaque reflections, so that we can bootstrap
   -- the signature `sig`. Then we'll add the opaque reflections before we compute `sData` and al.
   let (dg1, measEnv0) = withDiagnostics $ makeMeasEnv      env tycEnv sigEnv       specs depMeasures
-  let (dg2, (specInstances, sig0)) = withDiagnostics $ makeSpecSig stratNames cfg name mySpec iSpecs2 env sigEnv tycEnv measEnv0 (_giCbs src)
-  let sig = eraseDictsSig classSyms (M.elems iSpecs2) sig0
+  let (dgSig, (specInstances, sig0)) = withDiagnostics $ makeSpecSig stratNames cfg name mySpec iSpecs2 env sigEnv tycEnv measEnv0 (_giCbs src)
+  let dg2 = dgSig <> mkDiagnostics []
+        (checkOpaqueDicts cfg env mySpec ++ checkDictSpecs classSyms (M.elems iSpecs2) sig0)
+  let sig = dropDictsSig classSyms (M.elems iSpecs2) sig0
   elaboratedSig <-
     if allowTC then Bare.makeClassAuxTypes (elaborateSpecType logicFunctions coreToLg simplifier) methodSpecSpans datacons instMethods
                               >>= elaborateSig logicFunctions sig
                else pure sig
   checkedSig <- if checkRefinements cfg then addRefinementChecks elaboratedSig else pure elaboratedSig
   let (dg3, refl0)   = withDiagnostics $ makeSpecRefl src specs env name checkedSig tycEnv
-  let refl           = refl0 { gsImpAxioms = eraseDictsEquation classSyms <$> gsImpAxioms refl0 }
+  let refl           = refl0 { gsImpAxioms = filter (not . usesDicts classSyms) (gsImpAxioms refl0) }
   let eqs            = gsHAxioms refl
-  let specsOpaque    = M.adjust (addOpaqueMethods liftedClasses (gsImpAxioms refl)) name specs
-  let (dg4, measEnv) = withDiagnostics $ addOpaqueReflMeas cfg tycEnv env mySpec measEnv0 specsOpaque eqs
+  let (dg4, measEnv) = withDiagnostics $ addOpaqueReflMeas cfg tycEnv env mySpec measEnv0 specs eqs
   let qual = makeSpecQual cfg env globalRdrEnv tycEnv measEnv rtEnv mySpec iSpecs2
   let (dg5, spcVars) = withDiagnostics $ makeSpecVars cfg src mySpec env measEnv
   let (dg6, spcTerm) = withDiagnostics $ makeSpecTerm cfg     mySpec lenv env
@@ -518,9 +519,10 @@ collectAllDataCons cbs =
 
 
 -- | Without @--typeclass@, the classes lifted by the dependencies are not used
--- (#2838). The reflected functions of the dependencies are imported with the
--- dictionaries erased, and the methods of these classes are opaque, as when
--- the dependencies are not checked with @--typeclass@ either.
+-- (#2838). The reflected functions of the dependencies whose definitions pass
+-- the dictionaries of instances are imported without their definitions, since
+-- calls with different instances could be proved equal if the dictionaries were
+-- erased (#2443).
 depLiftedClasses :: Config -> Bare.Env -> [(ModName, Ms.BareSpec)] -> [Ghc.Class]
 depLiftedClasses cfg env specs
   | typeclass cfg = []
@@ -545,52 +547,70 @@ eraseClassSorts cs
       | otherwise = F.FFunc a (go r)
     go s = s
 
--- | Drops the arguments that are dictionaries: the given variables and the
+-- | Whether the definition of an equation passes the dictionaries of
+-- instances, when there are lifted classes. The equations that take
+-- dictionaries as arguments are kept, but they can't be used: the
+-- specifications cannot mention them ('checkDictSpecs'), and the reflected
+-- signatures drop the conjuncts with dictionaries ('dropDictsSig').
+usesDicts :: S.HashSet F.Symbol -> F.Equation -> Bool
+usesDicts cs eq = not (S.null cs) && usesDictsExpr mempty (F.eqBody eq)
+
+-- | Whether an expression uses the given dictionary variables or the
 -- dictionaries of instances.
-eraseDictArgs :: S.HashSet F.Symbol -> F.Expr -> F.Expr
-eraseDictArgs ds = F.mapExprOnExpr go
+usesDictsExpr :: S.HashSet F.Symbol -> F.Expr -> Bool
+usesDictsExpr ds = any isDict . F.exprSymbolsSet
   where
-    go (F.EApp f a) | isDict a = go f
-    go e = e
-    isDict a = case fst (F.splitEAppThroughECst a) of
-      F.EVar x -> x `S.member` ds || GM.isDictionary x
-      _ -> False
+    isDict x = x `S.member` ds || GM.isDictionary x
 
-eraseDictsEquation :: S.HashSet F.Symbol -> F.Equation -> F.Equation
-eraseDictsEquation cs eq
-  | S.null cs = eq
-  | otherwise = eq { F.eqArgs = xts, F.eqBody = eraseDictArgs ds (F.eqBody eq) }
-  where
-    (dts, xts) = L.partition (isClassSort cs . snd) (F.eqArgs eq)
-    ds = S.fromList (fst <$> dts)
-
--- | Erases the dictionaries in the refinements of the assumed signatures, which
--- include the signatures of the imported reflected functions. The dictionaries
--- of a reflected function are the arguments of its equation that are classes.
-eraseDictsSig :: S.HashSet F.Symbol -> [Ms.BareSpec] -> GhcSpecSig -> GhcSpecSig
-eraseDictsSig cs specs sig
+-- | Drops the conjuncts that use the dictionaries of the given classes from
+-- the refinements of the assumed signatures, which include the signatures of
+-- the imported reflected functions, as in @{v = int $fHasIntBool b}@. The
+-- dictionaries of a reflected function are the arguments of its equation
+-- that are classes.
+dropDictsSig :: S.HashSet F.Symbol -> [Ms.BareSpec] -> GhcSpecSig -> GhcSpecSig
+dropDictsSig cs specs sig
   | S.null cs = sig
-  | otherwise = sig { gsAsmSigs = [ (v, eraseDictsType v <$> t) | (v, t) <- gsAsmSigs sig ] }
+  | otherwise = sig { gsAsmSigs = [ (v, dropDictsType v <$> t) | (v, t) <- gsAsmSigs sig ] }
   where
     eqDicts = M.fromList
       [ (F.eqName eq, S.fromList [ x | (x, s) <- F.eqArgs eq, isClassSort cs s ])
       | spec <- specs, eq <- Ms.axeqs spec
       ]
-    eraseDictsType v =
-      mapExprReft (\_ -> eraseDictArgs (M.lookupDefault mempty (F.symbol v) eqDicts))
+    dropDictsType v = mapExprReft $ \_ e ->
+      let ds = M.lookupDefault mempty (F.symbol v) eqDicts
+       in F.pAnd [ c | c <- F.conjuncts e, not (usesDictsExpr ds c) ]
 
--- | Requests opaque reflections for the methods of the given classes that
--- appear in the given equations.
-addOpaqueMethods :: [Ghc.Class] -> [F.Equation] -> Ms.BareSpec -> Ms.BareSpec
-addOpaqueMethods cls eqs spec
-  | null cls = spec
-  | otherwise = spec { opaqueReflects = opaqueReflects spec <> S.fromList methods }
-  where
-    used = S.unions (F.exprSymbolsSet . F.eqBody <$> eqs)
-    methods =
-      [ makeGHCLHNameLocatedFromId m
-      | c <- cls, m <- Ghc.classMethods c, F.symbol m `S.member` used
+-- | Without @--typeclass@, the module cannot opaque-reflect functions with
+-- parameters for dictionaries of classes that are not embedded, since calls
+-- with different instances could be proved equal (#2443).
+checkOpaqueDicts :: Config -> Bare.Env -> Ms.BareSpec -> [Error]
+checkOpaqueDicts cfg env spec
+  | typeclass cfg = []
+  | otherwise =
+      [ ErrHMeas (GM.fSrcSpan x) (pprint (val x)) (Bare.nonEmbeddedDictMsg d)
+      | x <- S.toList (Ms.opaqueReflects spec)
+      , Right v <- [Bare.lookupGhcIdLHName env x]
+      , d : _ <- [Bare.nonEmbeddedDictParams (Ghc.varType v)]
       ]
+
+-- | Without @--typeclass@, the specifications of the module cannot use the
+-- reflected functions of the dependencies that take dictionaries, since calls
+-- with different instances could be proved equal (#2443).
+checkDictSpecs :: S.HashSet F.Symbol -> [Ms.BareSpec] -> GhcSpecSig -> [Error]
+checkDictSpecs cs specs sig
+  | S.null cs = []
+  | otherwise =
+      [ ErrDictSpec (GM.fSrcSpan t) (pprint v) (pprint f)
+      | (v, t) <- gsTySigs sig ++ filter (not . isImported . fst) (gsAsmSigs sig)
+      , f : _ <- [L.sort (S.toList (S.intersection dictFuns (refinementSymbols (val t))))]
+      ]
+  where
+    eqs = [ eq | spec <- specs, eq <- Ms.axeqs spec ]
+    dictFuns = S.fromList [ F.eqName eq | eq <- eqs, any (isClassSort cs . snd) (F.eqArgs eq) ]
+    eqNames = S.fromList (F.eqName <$> eqs)
+    isImported v = F.symbol v `S.member` eqNames
+    refinementSymbols =
+      foldReft False (\_ r acc -> F.exprSymbolsSet (F.reftPred (ur_reft r)) <> acc) mempty
 
 makeImports :: [(ModName, Ms.BareSpec)] -> [(F.Symbol, F.Sort)]
 makeImports specs = concatMap (expSigs . snd) specs'

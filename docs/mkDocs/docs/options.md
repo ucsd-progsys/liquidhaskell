@@ -732,6 +732,46 @@ reflected opaquely (see [Opaque reflection](#opaque-reflection)). Classes
 defined in other modules are only lifted if the module that defines them is
 checked with `--typeclass`.
 
+Without `--typeclass`, the logic doesn't know which instance a call uses. For
+example, these two calls would be the same term in the logic, even though they
+give different results:
+
+```haskell
+class C a where
+  k :: Maybe a -> Int
+
+instance C Int  where k _ = 0
+instance C Bool where k _ = 1
+
+k (Nothing :: Maybe Int)   -- 0
+k (Nothing :: Maybe Bool)  -- 1
+```
+
+To avoid proving that such calls are equal, LiquidHaskell rejects the following
+without `--typeclass`:
+
+- reflecting a function whose definition uses a class instance, like
+  `r = k (Nothing :: Maybe Int)`, or using it as a measure or an inline,
+- opaque-reflecting a function with a class constraint, like `k`, and
+- using in a specification an imported reflected function with a class
+  constraint.
+
+The classes `Eq` and `Ord`, and the numeric classes like `Num`, are an
+exception, and can be used without `--typeclass`. So are the functions that
+have a definition in the logic, like `length` with
+`{-@ define length x = len x @-}`, since the logic uses that definition instead
+of the function.
+
+Implicit parameters, like the one of `HasCallStack`, are rejected in the same
+way, since the result of a function can depend on them. This includes calls to
+`undefined`, but calls to `error` are still allowed. Adding `--typeclass` doesn't
+help in this case.
+
+These checks only cover the definitions that are lifted to the logic and the
+specifications. With `--reflection` or `--higherorder`, LiquidHaskell also
+relates the calls in ordinary code to the logic, and it doesn't tell apart the
+calls that only differ in the instance or in an implicit parameter.
+
 If a method cannot be reflected, for instance because the termination check
 fails on a recursive instance, it can be defined with a function, which is then
 reflected opaquely:
