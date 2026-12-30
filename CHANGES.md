@@ -2,6 +2,12 @@
 
 ## Next
 
+- Keep the fields that GHC unpacks into a constructor apart. With `-O1`, an
+  `Int` field was equal in the logic to a strict `Int` field next to it, so that
+  a proof of `1 == 2` could pass. Also with `-O1`, declarations like
+  `data R = R !Char !Double` or `data R = R !Int (Int, Int) [Int]` gave a sort
+  error
+  [#2888](https://github.com/ucsd-progsys/liquidhaskell/pull/2888)
 - Fix a stack overflow in the plugin on a parameterised data type that is
   recursive through a synonym of a synonym, like `data F a = Node a (Ts a)`
   with `type Ts a = Fs a` and `type Fs a = [F a]`. The variance computation

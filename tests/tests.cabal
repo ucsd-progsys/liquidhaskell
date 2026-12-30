@@ -1026,6 +1026,7 @@ executable measure-pos
                     , T2528Client
                     , Unpack2629
                     , Unpack2695
+                    , UnpackFields
                     , Using00
 
     build-depends:    base
@@ -1060,6 +1061,8 @@ executable measure-neg
                     , Ple1
                     , Ple1Lib
                     , T2528
+                    , UnpackLazyPair
+                    , UnpackTwoFields
                     , Using00
 
     build-depends:    base
