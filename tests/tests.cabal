@@ -1392,6 +1392,7 @@ executable unit-neg
                     , Truespec
                     , Tyclass0_unsafe
                     , TypeLitNat
+                    , UnboxedVector
                     , Variance
                     , Vector00
                     , Vector0a
@@ -1864,6 +1865,7 @@ executable unit-pos-3
                     , Tyvar
                     , UnboxedTuplesAndTH
                     , UnboxedTuples
+                    , UnboxedVector
                     , UndecidedGuards
                     , UnusedTypeLambda
                     , Unusedtyvars

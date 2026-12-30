@@ -17,6 +17,7 @@ custom-setup
 
 library
   exposed-modules:    Data.Vector_LHAssumptions
+                      Data.Vector.Unboxed_LHAssumptions
   hs-source-dirs:     src
   build-depends:      base          < 5
                     , vector               >= 0.13.1.0 && < 0.14
