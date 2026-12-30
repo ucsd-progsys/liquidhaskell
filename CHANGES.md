@@ -2,6 +2,9 @@
 
 ## Next
 
+- Fix `Constraint with free vars` crashes when using binders marked with
+  `ignore`
+  [#2885](https://github.com/ucsd-progsys/liquidhaskell/issues/2885)
 - Fix a stack overflow in the plugin on a parameterised data type that is
   recursive through a synonym of a synonym, like `data F a = Node a (Ts a)`
   with `type Ts a = Fs a` and `type Fs a = [F a]`. The variance computation
