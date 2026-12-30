@@ -192,10 +192,15 @@ consCBSizedTys consBind γ xes
        -- produces a refinement the solver cannot sort check, and the error from
        -- checkEqTypes never gets seen.
        --
-       -- Likewise when some binder has no parameter at its index, which
-       -- happens if its right hand side has fewer lambdas than its type has
-       -- parameters. Then recType would index past the end of them. checkIndex
-       -- has reported it.
+       -- Likewise when some binder has no parameter at its index. In
+       --
+       -- > go xs = ... more xs' ...
+       -- > more = go
+       --
+       -- the type of @more@ has one parameter and its right hand side has no
+       -- lambda, so @more@ has no variable at index 0. Then recType would
+       -- index past the end of an empty list. checkIndex has reported it with
+       -- "No decreasing 0-th argument on more".
        let hasIxs = and $ zipWith (\v -> maybe True (< length v)) vs is0
        let is = if sameTys && hasIxs then is0 else Nothing <$ is0
        let xeets = zipWith (\v i -> [((v,i), x) | x <- zip3 vars is $ map unTemplate ts]) vs is
