@@ -432,14 +432,20 @@ inlineLoopBreakerRhs x e
 
 -- | Changes recursive groups of the form
 --
--- > rec { v0 = e0; v = v0; ... }
+-- > letrec
+-- >   v0 = e0
+-- >   v = v0
+-- >   w = e1
 --
 -- to
 --
--- > rec { v = e0 [ v0 := v ]; ... [ v0 := v ] }
+-- > letrec
+-- >   v = e0 [ v0 := v ]
+-- >   w = e1 [ v0 := v ]
 --
--- provided that @v0@ has an internal name and does not occur in the given set
--- of variables, which are those free in the scope of the group.
+-- where @w = e1@ stands for each of the other bindings of the group, provided
+-- that @v0@ has an internal name and does not occur in the given set of
+-- variables, which are those free in the scope of the group.
 -- See Note [Wrappers in recursive groups].
 inlineRecAliases :: VarSet -> [(Id, CoreExpr)] -> [(Id, CoreExpr)]
 inlineRecAliases scopeFvs xes0 = go xes0
@@ -462,16 +468,22 @@ inlineRecAliases scopeFvs xes0 = go xes0
 
 -- | Changes recursive groups of the form
 --
--- > rec { t = \as -> letrec { v0 = e0; w0 = e1 } in (v0, w0)
--- >     ; v = \as -> case t as of (x, _) -> x
--- >     ; w = \as -> case t as of (_, y) -> y
--- >     ; ... }
+-- > letrec
+-- >   t = \as ->
+-- >     letrec
+-- >       v0 = e0
+-- >       w0 = e1
+-- >      in (v0, w0)
+-- >   v = \as -> case t as of (x, _) -> x
+-- >   w = \as -> case t as of (_, y) -> y
+-- >   ...
 --
 -- to
 --
--- > rec { v = \as -> e0 [ v0 := v as, w0 := w as ]
--- >     ; w = \as -> e1 [ v0 := v as, w0 := w as ]
--- >     ; ... }
+-- > letrec
+-- >   v = \as -> e0 [ v0 := v as, w0 := w as ]
+-- >   w = \as -> e1 [ v0 := v as, w0 := w as ]
+-- >   ...
 --
 -- provided that @t@ is used by nothing else.
 -- See Note [Wrappers in recursive groups].
