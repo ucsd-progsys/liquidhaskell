@@ -16,10 +16,10 @@ assume null         :: xs:[a] -> {v: Bool | ((v) <=> len(xs) = 0) }
 assume length       :: xs:[a] -> {v: Int | v = len(xs)}
 assume filter       :: (a -> Bool) -> xs:[a] -> {v: [a] | len(v) <= len(xs)}
 assume scanl        :: (a -> b -> a) -> a -> xs:[b] -> {v: [a] | len(v) = 1 + len(xs) }
-assume scanl1       :: (a -> a -> a) -> xs:{v: [a] | len(v) > 0} -> {v: [a] | len(v) = len(xs) }
+assume scanl1       :: (a -> a -> a) -> xs:[a] -> {v: [a] | len(v) = len(xs) }
 assume foldr1       :: (a -> a -> a) -> xs:{v: [a] | len(v) > 0} -> a
 assume scanr        :: (a -> b -> b) -> b -> xs:[a] -> {v: [b] | len(v) = 1 + len(xs) }
-assume scanr1       :: (a -> a -> a) -> xs:{v: [a] | len(v) > 0} -> {v: [a] | len(v) = len(xs) }
+assume scanr1       :: (a -> a -> a) -> xs:[a] -> {v: [a] | len(v) = len(xs) }
 
 lazy iterate
 assume iterate :: (a -> a) -> a -> [a]
@@ -45,9 +45,11 @@ assume drop :: n:Int
 assume splitAt :: n:_ -> x:[a] -> ({v:[a] | (if (n >= 0) then (if (len x) < n then (len v) = (len x) else (len v) = n) else ((len v) = 0))},[a])<{\x1 x2 -> (len x2) = (len x) - (len x1)}>
 assume span    :: (a -> Bool)
         -> xs:[a]
-        -> ({v:[a]|((len v)<=(len xs))}, {v:[a]|((len v)<=(len xs))})
+        -> ({v:[a]|((len v)<=(len xs))}, {v:[a]|((len v)<=(len xs))})<{\x y -> (len xs) = (len x) + (len y)}>
 
-assume break :: (a -> Bool) -> xs:[a] -> ([a],[a])<{\x y -> (len xs) = (len x) + (len y)}>
+assume break   :: (a -> Bool)
+        -> xs:[a]
+        -> ({v:[a]|((len v)<=(len xs))}, {v:[a]|((len v)<=(len xs))})<{\x y -> (len xs) = (len x) + (len y)}>
 
 assume reverse      :: xs:[a] -> {v: [a] | len(v) = len(xs)}
 

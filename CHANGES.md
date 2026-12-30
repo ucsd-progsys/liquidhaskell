@@ -2,6 +2,11 @@
 
 ## Next
 
+- Specify `[a .. b]` at `Int` and `<|>` at `Maybe`, say what `fromMaybe` returns
+  for a `Just`, and relate both results of `span` to the list, as for `break`,
+  whose results are now known to be no longer than the list. `scanl1` and
+  `scanr1` no longer ask for a non-empty list, as they return `[]` on `[]`
+  [#2891](https://github.com/ucsd-progsys/liquidhaskell/pull/2891)
 - Fix a stack overflow in the plugin on a parameterised data type that is
   recursive through a synonym of a synonym, like `data F a = Node a (Ts a)`
   with `type Ts a = Fs a` and `type Fs a = [F a]`. The variance computation

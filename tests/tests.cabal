@@ -1333,6 +1333,7 @@ executable unit-neg
                     , SafePartialFunctions
                     , SinNegTest
                     , Solver
+                    , SpecsOfBase
                     , SqrtNegTest
                     , Stacks
                     , State00
@@ -2149,6 +2150,7 @@ executable unit-pos-5
                     , Solver
                     , SqrtPosTest
                     , Spec0
+                    , SpecsOfBase
                     , StackClass
                     , StackMachine
                     , Stacks0
