@@ -634,8 +634,16 @@ mkC                    = Just . ECon . (`F.L` F.charSort)  . repr
   where
     repr               = T.pack . show . Data.Char.ord
 
+-- | Tells whether a variable is the constructor of a boxed number or character,
+-- like @I#@. The logic does not distinguish these from their contents.
 ignoreVar :: Id -> Bool
-ignoreVar i = simpleSymbolVar i `elem` ["I#", "D#"]
+ignoreVar i = case isDataConId_maybe i of
+  Just dc -> getUnique (dataConTyCon dc) `elem`
+    [ charTyConKey, doubleTyConKey, floatTyConKey
+    , intTyConKey, int8TyConKey, int16TyConKey, int32TyConKey, int64TyConKey
+    , wordTyConKey, word8TyConKey, word16TyConKey, word32TyConKey, word64TyConKey
+    ]
+  Nothing -> False
 
 -- | Tries to determine if a 'CoreAlt' maps to one of the 'Integer' type constructors.
 isBangInteger :: [C.CoreAlt] -> Bool

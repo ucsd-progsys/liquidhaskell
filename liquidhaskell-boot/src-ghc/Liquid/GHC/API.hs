@@ -176,15 +176,23 @@ import GHC.Builtin.Names              as Ghc
     , Unique
     , and_RDR
     , bindMName
+    , charTyConKey
+    , doubleTyConKey
     , eq_RDR
     , eqClassKey
     , eqClassName
+    , floatTyConKey
     , ge_RDR
     , gt_RDR
     , fractionalClassKey
     , fractionalClassKeys
     , getUnique
     , hasKey
+    , int8TyConKey
+    , int16TyConKey
+    , int32TyConKey
+    , int64TyConKey
+    , intTyConKey
     , isStringClassName
     , itName
     , le_RDR
@@ -198,6 +206,11 @@ import GHC.Builtin.Names              as Ghc
     , ratioTyConName
     , times_RDR
     , varQual_RDR
+    , word8TyConKey
+    , word16TyConKey
+    , word32TyConKey
+    , word64TyConKey
+    , wordTyConKey
     )
 import GHC.Builtin.Types              as Ghc
     ( anyTy

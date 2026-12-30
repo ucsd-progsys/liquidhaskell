@@ -2,6 +2,14 @@
 
 ## Next
 
+- Give `Int8#`, `Int16#`, `Int32#`, `Int64#`, `Word8#`, `Word16#` and `Word32#`
+  the sort of integers, and read the constructors of the sized integers, `Word`,
+  `Char` and `Float` as identities in measures and reflected functions. With
+  `-O1`, a strict `Int32` field gave a sort error. Reflected functions on
+  `Word` could not be computed with, as in `next 2 == 3`. There, a constructor
+  that the user calls `I#` or `D#` is no longer taken for the one of `Int` or
+  `Double`
+  [#2890](https://github.com/ucsd-progsys/liquidhaskell/pull/2890)
 - Fix a stack overflow in the plugin on a parameterised data type that is
   recursive through a synonym of a synonym, like `data F a = Node a (Ts a)`
   with `type Ts a = Fs a` and `type Fs a = [F a]`. The variance computation

@@ -906,6 +906,7 @@ executable reflect-pos
                     , T2480
                     , T2480Lib
                     , T2480Value
+                    , WordLit
 
     build-depends:    base
                     , liquid-prelude
@@ -978,6 +979,8 @@ executable reflect-neg
                     , T2480
                     , T2480Term
                     , T2480Value
+                    , UserBox
+                    , WordLit
 
     build-depends:    base
                     , liquid-prelude
@@ -1014,6 +1017,7 @@ executable measure-pos
                     , List01
                     , List02
                     , List02Lib
+                    , MachineNumbers
                     , MeasureGadt
                     , MeasureWildcards
                     , Ple00
@@ -1055,6 +1059,7 @@ executable measure-neg
                     , List00
                     , List01
                     , List02
+                    , MachineNumbers
                     , MeasureWildcards
                     , Ple0
                     , Ple1
