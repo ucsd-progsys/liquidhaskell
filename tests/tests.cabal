@@ -2706,6 +2706,7 @@ executable terminate-pos
                     , PartialSigs1Of3PolyWhere
                     , PartialSigs1Of3Top
                     , PartialSigs1Of3Where
+                    , PartialSigs1Of66PolyWhere
                     , StructSecondArg
                     , Sum
                     , T1245
