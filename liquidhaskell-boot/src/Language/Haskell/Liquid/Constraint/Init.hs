@@ -86,7 +86,9 @@ initEnv info
        -- when both exist for the same symbol (e.g., assume-reflect actual functions),
        -- the strengthened reflected sig wins in M.fromList (which keeps the last entry).
        let γ0    = measEnv sp (head bs) cbs tcb lt1s lt2s (bs!!3 ++ f6) (bs!!5) hs info
-       γ  <- globalize <$> foldM (+=) γ0 ( [("initEnv", x, y) | (x, y) <- concat (rTrue:tail bs)])
+       let bound = concat (rTrue:tail bs)
+       igs      <- map tx <$> ignoredTy info (S.fromList (fst <$> bound)) -- TOP reftype (for ignored vars)
+       γ  <- globalize <$> foldM (+=) γ0 ( [("initEnv", x, y) | (x, y) <- igs ++ bound])
        return γ {invs = is (invs1 ++ invs2)}
   where
     allowTC      = typeclass (getConfig info)
@@ -274,6 +276,23 @@ grtyTop info     = forM topVs $ \v -> (v,) <$> trueTy (typeclass (getConfig info
     sigVs        = S.fromList [v | (v,_) <- gsTySigs sp ++ gsAsmSigs sp ++ gsRefSigs sp ++ gsInSigs sp]
     sp           = gsSig . giSpec $ info
 
+-- | Trivial types for the binders marked with @ignore@.
+--
+-- The bindings of ignored binders are removed before generating constraints, so
+-- @consCBTop@ never adds them to the environment. But refinements can still
+-- mention them: with @--higherorder@ the type of @f x@ is strengthened with
+-- @v == f x@, and a constraint with a name that isn't in the environment is
+-- rejected by Liquid Fixpoint (#2885).
+--
+-- The types are trivial even if the binder has a signature, because nothing
+-- checks that the implementation meets it. A binder that has a type in the
+-- environment already, like one with an @assume@ signature, keeps it.
+ignoredTy :: TargetInfo -> S.HashSet F.Symbol -> CG [(Var, SpecType)]
+ignoredTy info bound = forM igVars $ \v -> (v,) <$> trueTy (typeclass (getConfig info)) (varType v)
+  where
+    igVars       = filter isUnbound $ S.toList $ gsIgnoreVars $ gsVars $ giSpec info
+    isUnbound v  = not (F.symbol v `S.member` bound) && not (v `S.member` defVars)
+    defVars      = S.fromList $ bindersOfBinds $ giCbs $ giSrc info
 
 infoLits :: (TargetSpec -> [(F.Symbol, LocSpecType)]) -> (F.Sort -> Bool) -> TargetInfo -> F.SEnv F.Sort
 infoLits litF selF info = F.fromListSEnv $ cbLits ++ measLits

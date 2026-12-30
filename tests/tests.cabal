@@ -906,6 +906,7 @@ executable reflect-pos
                     , T2480
                     , T2480Lib
                     , T2480Value
+                    , T2885
 
     build-depends:    base
                     , liquid-prelude
@@ -978,6 +979,7 @@ executable reflect-neg
                     , T2480
                     , T2480Term
                     , T2480Value
+                    , T2885
 
     build-depends:    base
                     , liquid-prelude
@@ -1374,6 +1376,8 @@ executable unit-neg
                     , T2807
                     , T2807_2
                     , T2807_3
+                    , T2885
+                    , T2885Constant
                     , T602
                     , T743
                     , T743_mini
@@ -1816,6 +1820,7 @@ executable unit-pos-3
                     , T2807NoPrelude
                     , T2807_3
                     , T2807EmbedInt
+                    , T2885
                     , T385
                     , T531
                     , T595a
