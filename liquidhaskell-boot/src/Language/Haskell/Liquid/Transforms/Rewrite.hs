@@ -382,7 +382,7 @@ floatInAliasesAndSelectors b bs = (b, bs)
 -- >   e0 [ v0 := v x1...xj y0...ym ]
 --
 -- The same is done to the members of a recursive group, see
--- Note [Wrappers in recursive groups].
+-- Note [Bindings without a signature in recursive groups].
 --
 -- The first argument is the variables that are free in the scope of the
 -- binding, other than in the binding itself.
@@ -446,7 +446,7 @@ inlineLoopBreakerRhs x e
 -- where @w = e1@ stands for each of the other bindings of the group, provided
 -- that @v0@ has an internal name and does not occur in the given set of
 -- variables, which are those free in the scope of the group.
--- See Note [Wrappers in recursive groups].
+-- See Note [Bindings without a signature in recursive groups].
 inlineRecAliases :: VarSet -> [(Id, CoreExpr)] -> [(Id, CoreExpr)]
 inlineRecAliases scopeFvs xes0 = go xes0
   where
@@ -486,7 +486,7 @@ inlineRecAliases scopeFvs xes0 = go xes0
 -- >   ...
 --
 -- provided that @t@ is used by nothing else.
--- See Note [Wrappers in recursive groups].
+-- See Note [Bindings without a signature in recursive groups].
 inlineRecTuples :: VarSet -> [(Id, CoreExpr)] -> [(Id, CoreExpr)]
 inlineRecTuples scopeFvs xes0 = go xes0
   where
@@ -560,8 +560,8 @@ tupleSelector e
       = Just $ maybe (scrut, [i]) (fmap (++ [i])) (path scrut)
     path _ = Nothing
 
-{- Note [Wrappers in recursive groups]
-~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+{- Note [Bindings without a signature in recursive groups]
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 GHC infers the type of a binding without a type signature separately from the
 bindings with a signature that it is mutually recursive with. In
 
@@ -601,6 +601,12 @@ that @more@ and the body of the outer @letrec@ have a @go@ to call.
 > letrec
 >   more = \off xs -> go (off + 1) xs
 >   go = \off xs -> ... go (off + 1) xs' ... more off xs' ...
+
+The wrapper may bind type and dictionary parameters first.
+
+>   go = \@t -> letrec go0 = \u off xs -> ... in go0
+
+Then @go \@t@ is substituted for @go0@.
 
 2. Aliases, when several bindings have no signature and their types have no
 type variables and no class constraints. With a second such binding, @step@,
