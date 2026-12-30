@@ -675,9 +675,13 @@ executable errors
                     , T1498A
                     , T1498
                     , T2346
+                    , T2443Inline
+                    , T2443Nested
+                    , T2443NestedReflect
                     , T2443NoTypeclass
                     , T2443ImplicitParam
                     , T2443CallStack
+                    , T2443Unapplied
                     , T2443Undefined
                     , T2443Opaque
                     , T2443EtaReduced
@@ -2864,6 +2868,8 @@ executable typeclass-neg
                     , T2443PolyKinds
                     , T2443Import
                     , T2443ImportLib
+                    , T2443Measure
+                    , T2443MeasureLib
                     , T2443Spec
                     , T2836
                     , T2836Unqualified

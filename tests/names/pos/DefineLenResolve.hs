@@ -2,7 +2,6 @@
 -- the bare `len` symbol to the qualified class measure, so reflected
 -- functions that use `length` in their body (and metric) pass sort-checking.
 {-@ LIQUID "--reflection" @-}
-{-@ LIQUID "--typeclass" @-}
 {-@ LIQUID "--ple" @-}
 
 module DefineLenResolve where

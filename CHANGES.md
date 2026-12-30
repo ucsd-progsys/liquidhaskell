@@ -31,16 +31,18 @@
   [#2855](https://github.com/ucsd-progsys/liquidhaskell/pull/2855)
 - Without `--typeclass`, reject reflecting functions that use class
   dictionaries, as in `r = k (Nothing :: Maybe Int)` for a method `k`,
-  opaque-reflecting functions with class constraints, like `k`, and
-  specifications that use imported reflected functions with class constraints.
-  Before, the dictionaries were erased when translating definitions and
-  specifications to the logic, so calls with different instances could be
-  proved equal. Implicit parameters, like the one of `HasCallStack`, are
-  rejected too. Now the only dictionaries erased are the ones of embedded
-  classes, like `Eq`, `Ord` and `Num`, the call stacks passed to `error`, and
-  the ones that a definition takes but doesn't use. When a dependency is checked
-  with `--typeclass`, its reflected functions that use dictionaries are imported
-  without their definitions
+  opaque-reflecting functions with class constraints, like `k`, measures and
+  inlines that use class dictionaries, and specifications that use imported
+  reflected functions with class constraints. Before, the dictionaries were
+  erased when translating definitions and specifications to the logic, so calls
+  with different instances could be proved equal. Implicit parameters, like the
+  one of `HasCallStack`, are rejected too. In the definitions that are lifted to
+  the logic, the only dictionaries still erased are the ones of embedded
+  classes, like `Eq`, `Ord` and `Num`, the call stacks passed to `error`, the
+  ones passed to functions with a `define`, and the ones that a definition takes
+  but doesn't use. The calls in other code are not checked. When a dependency is
+  checked with `--typeclass`, its reflected functions that use dictionaries are
+  imported without their definitions
   [#2443](https://github.com/ucsd-progsys/liquidhaskell/issues/2443)
   [#2864](https://github.com/ucsd-progsys/liquidhaskell/pull/2864)
 - Reject `qualif` annotations whose body is ill-sorted, as in

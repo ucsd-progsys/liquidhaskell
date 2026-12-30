@@ -52,6 +52,7 @@ import           Language.Haskell.Liquid.Types.Types
 -- import           Language.Haskell.Liquid.Types.Bounds
 import qualified Language.Haskell.Liquid.Measure       as Ms
 
+import qualified Language.Haskell.Liquid.Bare.Dictionaries as Bare
 import qualified Language.Haskell.Liquid.Bare.Types    as Bare
 import qualified Language.Haskell.Liquid.Bare.Resolve  as Bare
 import qualified Language.Haskell.Liquid.Bare.Expand   as Bare
@@ -117,7 +118,7 @@ makeUnSorted allowTC ty defs
 coreToDef' :: Config -> Bare.TycEnv -> LogicMap -> Located LHName -> Ghc.Var -> Ghc.CoreExpr
            -> [Def LocSpecType Ghc.DataCon]
 coreToDef' cfg tycEnv lmap vx v defn =
-  case runToLogic embs lmap dm cfg (errHMeas vx) (coreToDef vx v defn) of
+  case Bare.checkNonEmbeddedDicts cfg lmap vx defn >> runToLogic embs lmap dm cfg (errHMeas vx) (coreToDef vx v defn) of
     Right l -> l
     Left e  -> Ex.throw e
   where
@@ -157,7 +158,7 @@ coreToFun' :: Config -> F.TCEmb Ghc.TyCon -> Maybe Bare.DataConMap -> LogicMap -
            -> (([Ghc.Var], Either F.Expr F.Expr) -> a) -> a
 coreToFun' cfg embs dmMb lmap x v defn ok = either Ex.throw ok act
   where
-    act  = runToLogic embs lmap dm cfg err xFun
+    act  = Bare.checkNonEmbeddedDicts cfg lmap x defn >> runToLogic embs lmap dm cfg err xFun
     xFun = coreToFun x v defn
     err  str = ErrHMeas (GM.sourcePosSrcSpan $ loc x) (pprint $ val x) (text str)
     dm   = Mb.fromMaybe mempty dmMb

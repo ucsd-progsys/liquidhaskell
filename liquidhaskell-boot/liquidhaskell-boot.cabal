@@ -33,6 +33,7 @@ library
                       Language.Haskell.Liquid.Bare.Check
                       Language.Haskell.Liquid.Bare.Class
                       Language.Haskell.Liquid.Bare.DataType
+                      Language.Haskell.Liquid.Bare.Dictionaries
                       Language.Haskell.Liquid.Bare.Expand
                       Language.Haskell.Liquid.Bare.Measure
                       Language.Haskell.Liquid.Bare.Misc
