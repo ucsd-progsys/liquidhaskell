@@ -74,7 +74,7 @@ having your PR accepted:
 * Please be sure to include test cases that illustrate the effect of the PR
     - e.g. show new features that that are supported or how it fixes some previous issue
 * If you're making user-visible changes, please also add documentation
-    - e.g. [options.md](docs/mkDocs/docs/options.md), [specifications.md](docs/mkDocs/docs/specifications.md), the [main tutorial](https:///github.com/ucsd-progsys/intro-refinement-types) (as relevant)
+    - e.g. [options.md](docs/mkDocs/docs/options.md), [specifications.md](docs/mkDocs/docs/specifications.md), the [main tutorial](https://github.com/ucsd-progsys/intro-refinement-types) (as relevant)
 
 Pull requests don't just have to be about code: documentation can often be improved too!
 
@@ -368,7 +368,8 @@ that can be tested with `./scripts/test/test_plugin.sh`.
 [SpecFinder]:          liquidhaskell-boot/src/Language/Haskell/Liquid/GHC/Plugin/SpecFinder.hs
 [Serialisation]:       liquidhaskell-boot/src/Language/Haskell/Liquid/GHC/Plugin/Serialisation.hs
 [Compact]:             liquidhaskell-boot/src/Language/Haskell/Liquid/GHC/Plugin/Compact.hs
-[LiftedSpec]:          liquidhaskell-boot/src/Language/Haskell/Liquid/Types/Specs.hs#L737
+[BareSpec]:            liquidhaskell-boot/src/Language/Haskell/Liquid/Types/Specs.hs#L401
+[LiftedSpec]:          liquidhaskell-boot/src/Language/Haskell/Liquid/Types/Specs.hs#L751
 [TargetSrc]:           liquidhaskell-boot/src/Language/Haskell/Liquid/Types/Specs.hs#L176
 [typechecking phase]:  liquidhaskell-boot/src/Language/Haskell/Liquid/GHC/Plugin.hs#L304
 [ghcide]:              https://github.com/haskell/ghcide
