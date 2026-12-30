@@ -11,7 +11,7 @@
 --
 --  $ stack test :liquidhaskell-parser
 
-module Main where
+module Parser where
 
 import           Control.Monad (unless)
 import           Data.Data
@@ -31,14 +31,10 @@ import           Text.Megaparsec.Pos
 
 import           Test.Tasty
 import           Test.Tasty.HUnit
-import           Test.Tasty.Runners.AntXML
 
 -- ---------------------------------------------------------------------
 
--- | Test suite entry point, returns exit failure if any test fails.
-main :: IO ()
-main = do
-  defaultMainWithIngredients (antXMLRunner:defaultIngredients) tests
+-- | Parser test suite.
 
 tests :: TestTree
 tests =

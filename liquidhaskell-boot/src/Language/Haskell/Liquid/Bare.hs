@@ -330,11 +330,11 @@ makeGhcSpec0 stratNames cfg ghcTyLookupEnv tcg instEnvs lenv localVars src lmap 
                     ]
                 -- Preserve coinduction declarations for downstream modules.
                 , codataTypes = mconcat $
-                    map Ms.codataTypes (map snd dependencySpecs) ++ [Ms.codataTypes bareSpec]
+                    map (Ms.codataTypes . snd) dependencySpecs ++ [Ms.codataTypes bareSpec]
                 , copredicates = mconcat $
-                    map Ms.copredicates (map snd dependencySpecs) ++ [Ms.copredicates bareSpec]
+                    map (Ms.copredicates . snd) dependencySpecs ++ [Ms.copredicates bareSpec]
                 , colemmas = mconcat $
-                    map Ms.colemmas (map snd dependencySpecs) ++ [Ms.colemmas bareSpec]
+                    map (Ms.colemmas . snd) dependencySpecs ++ [Ms.colemmas bareSpec]
                 }
     })
   where

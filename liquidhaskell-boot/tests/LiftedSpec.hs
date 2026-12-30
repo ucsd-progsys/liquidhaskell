@@ -1,10 +1,11 @@
 module LiftedSpec (tests) where
 
-import Test.Tasty
-import Test.Tasty.HUnit
+import           Test.Tasty
+import           Test.Tasty.HUnit
 
-import Language.Haskell.Liquid.Types
-import Language.Haskell.Liquid.UX.Config
+import           Text.Megaparsec (initialPos, errorBundlePretty)
+
+import qualified Language.Haskell.Liquid.Parse as LH
 import qualified Language.Haskell.Liquid.Types.Specs as Specs
 
 -- Test that coinduction declarations survive LiftedSpec conversion.
