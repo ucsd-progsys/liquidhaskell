@@ -1,7 +1,7 @@
--- | Like LocalGroupSig, but with two bindings without a type signature and
--- one with a type signature in the group. The shape of validateUTF8 in
+-- | Like PartialSigs1Of2Where, but with two bindings without a type signature
+-- and one with a type signature in the group. The shape of validateUTF8 in
 -- Cabal-syntax's Distribution.Utils.Generic.
-module LocalGroupSig3 (validate) where
+module PartialSigs1Of3Where (validate) where
 
 validate :: [Int] -> Maybe Int
 validate = go 0

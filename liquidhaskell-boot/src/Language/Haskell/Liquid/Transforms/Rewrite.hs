@@ -26,7 +26,7 @@ module Language.Haskell.Liquid.Transforms.Rewrite
 
 import           Liquid.GHC.API as Ghc hiding (get, showPpr)
 import           Language.Haskell.Liquid.GHC.TypeRep ()
-import           Data.Maybe     (fromMaybe, isJust, mapMaybe)
+import           Data.Maybe     (fromMaybe, isJust, listToMaybe, mapMaybe)
 import           Control.Monad.State hiding (lift)
 import           Language.Haskell.Liquid.Misc (Nat)
 import           Language.Haskell.Liquid.GHC.Misc (unTickExpr, isTupleId, mkAlive)
@@ -40,15 +40,20 @@ import qualified Data.List as L
 rewriteBinds :: Config -> [CoreBind] -> [CoreBind]
 rewriteBinds cfg
   | simplifyCore cfg
-  = fmap (normalizeTuples
-       . rewriteBindWith undollar
-       . tidyTuples
-       . rewriteBindWith inlineLoopBreakerTx
-       . inlineLoopBreaker
-       . rewriteBindWith strictifyLazyLets
-       . inlineFailCases)
+  -- 'inlineLoopBreakers' needs all of the top level bindings together. The
+  -- stages on either side of it rewrite one top level binding at a time.
+  = fmap afterLoopBreakers . inlineLoopBreakers . fmap beforeLoopBreakers
   | otherwise
   = id
+  where
+    beforeLoopBreakers =
+      rewriteBindWith strictifyLazyLets
+        . inlineFailCases
+    afterLoopBreakers =
+      normalizeTuples
+        . rewriteBindWith undollar
+        . tidyTuples
+        . rewriteBindWith inlineLoopBreakerTx
 
 simplifyCore :: Config -> Bool
 simplifyCore = not . noSimplifyCore
@@ -323,8 +328,45 @@ secondHalf xs = drop (n `div` 2) xs
 
 
 inlineLoopBreakerTx :: RewriteRule
-inlineLoopBreakerTx (Let b e) = Just $ Let (inlineLoopBreakerWith (Ghc.exprFreeVars e) b) e
+inlineLoopBreakerTx (Let b e) = Just $ Let (inlineLoopBreaker (Ghc.exprFreeVars e') b') e'
+  where
+    (nrbinds, e0) = collectNonRecLets e
+    (b', nrbinds') = floatInAliasesAndSelectors b nrbinds
+    e' = mkLets nrbinds' e0
 inlineLoopBreakerTx _ = Nothing
+
+-- | Applies 'inlineLoopBreaker' to each of the top level bindings.
+inlineLoopBreakers :: [CoreBind] -> [CoreBind]
+inlineLoopBreakers = go []
+  where
+    go done [] = reverse done
+    go done (b : bs) =
+      let (b', done') = floatInAliasesAndSelectors b done
+          (b'', bs') = floatInAliasesAndSelectors b' bs
+       in go (inlineLoopBreaker (bindsFreeVars (done' ++ bs')) b'' : done') bs'
+
+    bindsFreeVars bs =
+      foldr (\e fvs -> Ghc.exprFreeVars e `unionVarSet` fvs) emptyVarSet (concatMap rhssOfBind bs)
+
+-- | Moves into a recursive group the bindings, out of the given ones, that
+-- are an alias of a member of the group with an internal name, or that select
+-- from a tuple that the group binds. An alias or a selector is outside the
+-- group when no member of the group uses it.
+floatInAliasesAndSelectors :: Bind Id -> [CoreBind] -> (Bind Id, [CoreBind])
+floatInAliasesAndSelectors (Rec xes) bs =
+  (Rec (xes ++ flattenBinds outer), rest)
+  where
+    (outer, rest) = L.partition (\b -> isAlias b || isSelector b) bs
+    isAlias (NonRec _ e)
+      | Just v <- isVar e
+      = v `elem` map fst xes && isInternalName (varName v)
+    isAlias _ = False
+    isSelector (NonRec _ e)
+      | Just (_, scrut, _) <- tupleSelector e
+      , (Var t, _) <- collectArgs scrut
+      = t `elem` map fst xes
+    isSelector _ = False
+floatInAliasesAndSelectors b bs = (b, bs)
 
 -- | Changes top level bindings of the form
 --
@@ -339,18 +381,16 @@ inlineLoopBreakerTx _ = Nothing
 --
 -- The same is done to the members of a recursive group, see
 -- Note [Wrappers in recursive groups].
-inlineLoopBreaker :: Bind Id -> Bind Id
-inlineLoopBreaker = inlineLoopBreakerWith emptyVarSet
-
--- | Like 'inlineLoopBreaker', given the variables that are free in the scope
--- of the binding, other than in the binding itself.
-inlineLoopBreakerWith :: VarSet -> Bind Id -> Bind Id
-inlineLoopBreakerWith _ (NonRec x e)
+--
+-- The first argument is the variables that are free in the scope of the
+-- binding, other than in the binding itself.
+inlineLoopBreaker :: VarSet -> Bind Id -> Bind Id
+inlineLoopBreaker _ (NonRec x e)
   | Just e' <- inlineLoopBreakerRhs x e
   = Rec [(x, e')]
-inlineLoopBreakerWith scopeFvs (Rec xes)
-  = Rec $ inlineRecAliases scopeFvs [ (x, fromMaybe e (inlineLoopBreakerRhs x e)) | (x, e) <- xes ]
-inlineLoopBreakerWith _ b
+inlineLoopBreaker scopeFvs (Rec xes)
+  = Rec $ inlineRecAliases scopeFvs [ (x, fromMaybe e (inlineLoopBreakerRhs x e)) | (x, e) <- inlineRecTuples scopeFvs xes ]
+inlineLoopBreaker _ b
   = b
 
 -- | @inlineLoopBreakerRhs v e@ is the new right hand side of @v@ if @e@ has
@@ -418,11 +458,77 @@ inlineRecAliases scopeFvs xes0 = go xes0
           subst = Ghc.extendIdSubst (Ghc.mkEmptySubst inScope) y (Var x)
        in [ (if z == y then x else z, Ghc.substExpr subst e) | (z, e) <- xes, z /= x ]
 
+-- | Changes recursive groups of the form
+--
+-- > rec { t = \as -> letrec { v0 = e0; w0 = e1 } in (v0, w0)
+-- >     ; v = \as -> case t as of (x, _) -> x
+-- >     ; w = \as -> case t as of (_, y) -> y
+-- >     ; ... }
+--
+-- to
+--
+-- > rec { v = \as -> e0 [ v0 := v as, w0 := w as ]
+-- >     ; w = \as -> e1 [ v0 := v as, w0 := w as ]
+-- >     ; ... }
+--
+-- provided that @t@ is used by nothing else.
+-- See Note [Wrappers in recursive groups].
+inlineRecTuples :: VarSet -> [(Id, CoreExpr)] -> [(Id, CoreExpr)]
+inlineRecTuples scopeFvs xes0 = go xes0
+  where
+    go xes = maybe xes go (listToMaybe (mapMaybe (untuple xes) xes))
+
+    untuple xes (t, e)
+      | Just (as, nrbinds, monos, ms) <- recTuple e
+      , not (t `elemVarSet` scopeFvs)
+      , not (any (elemVarSet t . Ghc.exprFreeVars . snd) others)
+      = Just $ others ++ polyBinds as nrbinds monos [ (m, v) | (v, i) <- sels, m : _ <- [drop i ms] ]
+      | otherwise
+      = Nothing
+      where
+        sels = [ (v, i) | (v, e') <- xes, Just (_, scrut, i) <- [tupleSelector e'], (Var t', _) <- [collectArgs scrut], t' == t ]
+        others = [ xe | xe@(x, _) <- xes, x /= t, x `notElem` map fst sels ]
+
+    polyBinds as nrbinds monos exports =
+      let poly m = fromMaybe (setVarType m (Ghc.exprType (mkLams as (Var m)))) (lookup m exports)
+          calls = [ (m, mkVarApps (Var (poly m)) as) | (m, _) <- monos ]
+          inScope = Ghc.mkInScopeSet $
+            foldr (\(_, e) fvs -> Ghc.exprFreeVars e `unionVarSet` fvs) emptyVarSet (calls ++ monos)
+          subst = Ghc.extendIdSubstList (Ghc.mkEmptySubst inScope) calls
+       in [ (poly m, mkLams as (mkLets nrbinds (Ghc.substExpr subst e))) | (m, e) <- monos ]
+
+-- | @recTuple e@ is @(as, bs, ves, vs)@ if @e@ has the form
+--
+-- > \as -> let bs in letrec ves in (vs)
+recTuple :: CoreExpr -> Maybe ([Var], [CoreBind], [(Id, CoreExpr)], [Id])
+recTuple e
+  | (nrbinds, Let (Rec monos) body) <- collectNonRecLets e'
+  , (Var c, args) <- collectArgs body
+  , isTupleId c
+  , Just ms <- mapM isVar (filter (not . isTypeArg) args)
+  , all (`elem` map fst monos) ms
+  = Just (as, nrbinds, monos, ms)
+  | otherwise
+  = Nothing
+  where
+    (as, e') = collectBinders e
+
+-- | @tupleSelector e@ is @(as, e0, i)@ if @e@ has the form
+--
+-- > \as -> case e0 of (x0, .., xn) -> xi
+tupleSelector :: CoreExpr -> Maybe ([Var], CoreExpr, Int)
+tupleSelector e
+  | (as, Case scrut _ _ [Alt (DataAlt c) xs (Var x)]) <- collectBinders e
+  , Ghc.isTupleDataCon c
+  , Just i <- L.elemIndex x xs
+  = Just (as, scrut, i)
+  | otherwise
+  = Nothing
+
 {- Note [Wrappers in recursive groups]
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-
-GHC typechecks a binding without a type signature separately from the bindings
-with a signature that it is mutually recursive with. In
+GHC infers the type of a binding without a type signature separately from the
+bindings with a signature that it is mutually recursive with. In
 
 > count = go 0
 >   where
@@ -431,30 +537,103 @@ with a signature that it is mutually recursive with. In
 >     more :: Int -> [Int] -> Bool
 >     more off xs = go (off + 1) xs
 
-the desugarer then gives the binding without a signature a wrapper of its own
+the type of @go@ is inferred. While that goes on, the recursive calls in @go@
+are to a monomorphic binder. Once the type is known, a second binder with the
+generalised type gets the source name. The desugarer keeps both. Below, @go0@
+stands for the monomorphic binder and @go@ for the other one. In Core the two
+have the same name and differ in their uniques.
 
-> count =
->   letrec
->     more = \off xs -> go (off + 1) xs
->     go = letrec go0 = \off xs -> ... go0 (off + 1) xs' ... more off xs' ...
->           in go0
->    in go 0
+The desugarer joins the two binders in one of three ways. Each way leaves the
+group with a member that is not a lambda, while its type is that of a function.
+The termination checker pairs the parameters in the type of a binder with the
+lambdas of its right hand side, and local specifications are attached to just
+one of @go@ and @go0@. So each of the three is rewritten, leaving one binder,
+a lambda, for each source binding.
 
-and when several bindings have no signature, it makes aliases instead
+1. A wrapper, when one binding has no signature.
 
 > letrec
->   go0 = \off xs -> ...
+>   more = \off xs -> go (off + 1) xs
+>   go = letrec go0 = \off xs -> ... go0 (off + 1) xs' ... more off xs' ...
+>         in go0
+
+Here @go0@ is the function as written, calling itself as @go0@. The outer @go@
+is a wrapper. It does no work of its own. It binds @go0@ and returns it, so
+that @more@ and the body of the outer @letrec@ have a @go@ to call.
+'inlineLoopBreakerRhs' puts the body of @go0@ in place of the wrapper, with
+@go@ substituted for @go0@.
+
+> letrec
+>   more = \off xs -> go (off + 1) xs
+>   go = \off xs -> ... go (off + 1) xs' ... more off xs' ...
+
+2. Aliases, when several bindings have no signature and their types have no
+type variables and no class constraints. With a second such binding, @step@,
+the group is
+
+> letrec
+>   more = \off xs -> go (off + 1) xs
+>   go0 = \off xs -> ... step0 (off + 1) xs' ... more off xs' ...
+>   step0 = \off xs -> ... go0 off xs ...
 >   go = go0
->   ...
+>   step = step0
 
-Either way, there is a member of the group that is not a lambda, while its type
-is that of a function. The termination checker pairs the parameters in the type
-of a binder with the lambdas of its right hand side, and local specifications
-are attached to just one of @go@ and @go0@. So we remove the wrappers and the
-aliases, leaving one binder for each source binding.
+'inlineRecAliases' takes one alias at a time. It drops the binding @go = go0@,
+renames the binder @go0@ to @go@ and substitutes @go@ for @go0@ in every right
+hand side of the group. Then it does the same for @step@.
 
-See tests/terminate/pos/LocalGroupSig.hs and
-tests/terminate/pos/LocalGroupSig3.hs.
+> letrec
+>   more = \off xs -> go (off + 1) xs
+>   go = \off xs -> ... step (off + 1) xs' ... more off xs' ...
+>   step = \off xs -> ... go off xs ...
+
+The binder @go0@ goes away, so nothing outside the group may refer to it. Its
+internal name means that it is not visible outside the module. The variables
+free in the scope of the group are passed in so that an alias is left alone if
+that scope refers to @go0@.
+
+An alias that no member of the group calls is not a member of the group. It is
+a binding in the scope of the group, so the group has @step0@ and not @step@.
+'floatInAliasesAndSelectors' moves such aliases into the group first.
+
+3. A tuple, when several bindings have no signature and their types do have
+type variables or class constraints. If @go@ and @step@ took one more
+parameter, of any type @t@, the group would be
+
+> letrec
+>   more = \off xs -> go () (off + 1) xs
+>   ds = \@t ->
+>     letrec
+>       go0 = \u off xs -> ... step0 u (off + 1) xs' ... more off xs' ...
+>       step0 = \u off xs -> ... go0 u off xs ...
+>      in (go0, step0)
+>   go = \@t -> case ds @t of (x, _) -> x
+>   step = \@t -> case ds @t of (_, y) -> y
+
+The monomorphic binders are local to the tuple @ds@, and @go@ and @step@ each
+select one component of it. 'inlineRecTuples' drops @ds@ and the selectors. It
+gives each function the type and dictionary parameters of @ds@ and substitutes
+@go \@t@ for @go0@ and @step \@t@ for @step0@.
+
+> letrec
+>   more = \off xs -> go () (off + 1) xs
+>   go = \@t u off xs -> ... step @t u (off + 1) xs' ... more off xs' ...
+>   step = \@t u off xs -> ... go @t u off xs ...
+
+The tuple @ds@ goes away, so nothing but the selectors may refer to it. As
+with an alias, a selector that no member of the group calls is a binding in
+the scope of the group, where it would count as another use of @ds@.
+'floatInAliasesAndSelectors' moves such selectors into the group first.
+
+See tests:
+
+* tests/terminate/pos/PartialSigs1Of2Where.hs
+* tests/terminate/pos/PartialSigs1Of2Let.hs
+* tests/terminate/pos/PartialSigs1Of2Top.hs
+* tests/terminate/pos/PartialSigs1Of3Where.hs
+* tests/terminate/pos/PartialSigs1Of3Top.hs
+* tests/terminate/pos/PartialSigs1Of3PolyWhere.hs
+* tests/terminate/pos/PartialSigs1Of3PolyTop.hs
 -}
 
 collectNonRecLets :: Expr t -> ([Bind t], Expr t)

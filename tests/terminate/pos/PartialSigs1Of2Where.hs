@@ -1,12 +1,12 @@
--- | Two where-bound functions calling each other, with a GHC type signature
--- on only one of them. GHC typechecks 'go', which has no type signature,
--- on its own, so it desugars to
+-- | Two functions in a where clause calling each other, with a GHC type
+-- signature on only one of them. GHC typechecks 'go', which has no type
+-- signature, on its own, so it desugars to
 --
 -- > go = letrec go0 = \off xs -> ... in go0
 --
 -- inside the letrec that also binds 'more'. This used to panic with
 -- "makeTermEnvs: no terminating expression for go".
-module LocalGroupSig (count) where
+module PartialSigs1Of2Where (count) where
 
 count :: [Int] -> Bool
 count = go 0
