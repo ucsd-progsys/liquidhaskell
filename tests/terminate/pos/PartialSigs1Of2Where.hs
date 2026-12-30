@@ -4,8 +4,10 @@
 --
 -- > go = letrec go0 = \off xs -> ... in go0
 --
--- inside the letrec that also binds 'more'. This used to panic with
--- "makeTermEnvs: no terminating expression for go".
+-- inside the letrec that also binds 'more'. Here @go0@ stands for the inner
+-- binder. In Core both binders are named @go@ and differ in their uniques.
+--
+-- This used to panic with "makeTermEnvs: no terminating expression for go".
 module PartialSigs1Of2Where (count) where
 
 count :: [Int] -> Bool
