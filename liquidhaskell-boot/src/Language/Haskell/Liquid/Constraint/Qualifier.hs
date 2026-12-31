@@ -97,13 +97,7 @@ alsQualifiers info lEnv
       tce = gsTcEmbeds . gsName . giSpec $ info
 
 elabFlag :: (HasConfig t) => t -> FC.ElabFlags
-elabFlag info = FC.ElabFlags setBag False
-  where
-      setBag = maybe False elabSetBag . smtsolver . getConfig $ info
-      elabSetBag :: FC.SMTSolver -> Bool
-      elabSetBag FC.Z3    = True
-      elabSetBag FC.Z3mem = True
-      elabSetBag _        = False
+elabFlag _ = FC.ElabFlags False
 
 
 

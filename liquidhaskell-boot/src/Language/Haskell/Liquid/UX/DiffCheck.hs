@@ -21,6 +21,7 @@ module Language.Haskell.Liquid.UX.DiffCheck (
 
    -- * Use target binders to generate DiffCheck target
    , thin -- , ThinDeps (..)
+   , thinWithCallers
 
    -- * Save current information for next time
    , saveResult
@@ -61,6 +62,7 @@ import qualified Data.ByteString                        as B
 import qualified Data.ByteString.Lazy                   as LB
 
 import           Language.Haskell.Liquid.Types.Errors
+import           Language.Haskell.Liquid.Types.Fresh    (noHoles)
 import           Language.Haskell.Liquid.Types.RType
 import           Language.Haskell.Liquid.Types.Specs
 import           Language.Haskell.Liquid.Types.Types hiding (Def, LMap)
@@ -190,6 +192,10 @@ isDiff srcF ls x = file x == srcF && any hits ls
 --   correspond to the definitions of @vs@ and the functions transitively
 --   called therein for which there are *no* type signatures. Callees with
 --   type signatures are assumed to satisfy those signatures.
+--
+--   The callers of a function matter to infer its type, or the holes of its
+--   signature. So the callers without type signatures are included too, except
+--   those of functions that have a signature without holes.
 --------------------------------------------------------------------------------
 
 {- data ThinDeps = Trans [Var] -- ^ Check all transitive dependencies
@@ -200,9 +206,21 @@ isDiff srcF ls x = file x == srcF && any hits ls
 thin :: [CoreBind] -> TargetSpec -> [Var] -> DiffCheck
 --------------------------------------------------------------------------------
 -- thin cbs sp (Trans vs) = DC (thinWith S.empty cbs vs ) mempty sp
-thin cbs sp vs = DC (filterBinds      cbs vs') mempty sp'
+thin cbs sp = thinDeps (mkGraph $ calls ++ callers) cbs sp
   where
-    vs'        = txClosure (coreDeps cbs) xs (S.fromList vs)
+    calls      = coreCalls cbs
+    callers    = [(y, x) | (x, y) <- calls, not (hasFullSig y)]
+    hasFullSig = maybe False (noHoles . val) . (`M.lookup` sigs)
+    sigs       = M.fromList (specSigs sp)
+
+-- | Like 'thin', but includes the callers of all functions.
+thinWithCallers :: [CoreBind] -> TargetSpec -> [Var] -> DiffCheck
+thinWithCallers cbs = thinDeps (coreDeps cbs) cbs
+
+thinDeps :: Deps -> [CoreBind] -> TargetSpec -> [Var] -> DiffCheck
+thinDeps deps cbs sp vs = DC (filterBinds cbs vs') mempty sp'
+  where
+    vs'        = txClosure deps xs (S.fromList vs)
     sp'        = assumeSpec sigs' sp
     sigs'      = foldr M.delete (M.fromList xts) vs
     xts        = specSigs sp
@@ -217,8 +235,13 @@ thinWith sigs cbs xs = filterBinds cbs calls
 coreDeps    :: [CoreBind] -> Deps
 coreDeps bs = mkGraph $ calls ++ calls'
   where
-    calls   = concatMap deps bs
+    calls   = coreCalls bs
     calls'  = [(y, x) | (x, y) <- calls]
+
+-- | Pairs of a binder and a top-level binder that it uses.
+coreCalls :: [CoreBind] -> [(Var, Var)]
+coreCalls bs = concatMap deps bs
+  where
     deps b  = [(x, y) | x <- bindersOf b
                       , y <- freeVars S.empty b
                       , S.member y defVars

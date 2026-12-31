@@ -584,7 +584,9 @@ executable errors
       buildable:      False
 
     other-modules:
-                      BadAliasApp
+                      AbsRefFunSynonym
+                    , AbsRefFunType
+                    , BadAliasApp
                     -- , BadPragma0
                     -- , BadPragma1
                     -- , BadPragma2
@@ -634,6 +636,8 @@ executable errors
                     , ErrLocation
                     , ErrLocation2
                     , ExtraAbsRefArgs
+                    , FewAbsRefArgs
+                    , FewAbsRefArgsField
                     -- , ExportMeasure0
                     -- , ExportReflect0
                     , Fractional
@@ -682,6 +686,8 @@ executable errors
                     , T2704NoHint
                     , T2736
                     , T2737
+                    , T2807EmbedIntDiv
+                    , T2836DataCon
                     , T773
                     , T774
                     , TerminationExprNum
@@ -706,6 +712,8 @@ executable errors
                     , StratRecOccNotSmall
                     , StratRecOccNotSmallData
                     , StratCtorDataAndSig
+                    , IllSortedQualifier
+                    , IllSortedQualifierMeasure
 
     build-depends:    base
                     , liquid-prelude
@@ -766,6 +774,7 @@ executable names-pos
                     , Capture02
                     , ClojurVector
                     , DataFields
+                    , DefineCapture
                     , DefineLenResolve
                     , DependentPairAlias
                     , DependentPairShorthand
@@ -775,6 +784,7 @@ executable names-pos
                     , HideName00
                     , HidePrelude
                     , ImportedTypeAlias
+                    , LiftedNamedLikeLocal
                     , List00
                     , Local00
                     , Local01
@@ -827,6 +837,7 @@ executable names-neg
                       AmbiguousTypeAlias
                     , Assume00
                     , Capture01
+                    , DefineCapture
                     , DuplicatedAliases
                     , Local00
                     , Nat1
@@ -1004,6 +1015,7 @@ executable measure-pos
                     , List02
                     , List02Lib
                     , MeasureGadt
+                    , MeasureWildcards
                     , Ple00
                     , Ple01
                     , Ple1
@@ -1043,6 +1055,7 @@ executable measure-neg
                     , List00
                     , List01
                     , List02
+                    , MeasureWildcards
                     , Ple0
                     , Ple1
                     , Ple1Lib
@@ -1184,11 +1197,13 @@ executable unit-neg
                     , CharLiterals
                     , CheckedNum
                     , CheckRefinements
+                    , CheckVarHoles
                     , Class1
                     , Class3
                     , Class4
                     , Coercion2
                     , CompareConstraints
+                    , CompleteSynonyms
                     , Concat1
                     , Concat2
                     , Concat
@@ -1340,6 +1355,7 @@ executable unit-neg
                     , T1490
                     , T1498A
                     , T1498
+                    , T1519
                     , T1546
                     , T1553A
                     , T1553
@@ -1356,6 +1372,8 @@ executable unit-neg
                     , T2512
                     , T2714
                     , T2807
+                    , T2807_2
+                    , T2807_3
                     , T602
                     , T743
                     , T743_mini
@@ -1615,6 +1633,7 @@ executable unit-pos-2
                     , LambdaEvalTiny
                     , LazyWhere1
                     , LazyWhere
+                    , T2854LazySig
                     , Lets
                     , Lex
                     , ListAnf
@@ -1736,6 +1755,7 @@ executable unit-pos-3
                     , T1363
                     , T1461
                     , T1498
+                    , T1519
                     , T1543
                     , T1544
                     , T1547
@@ -1792,6 +1812,10 @@ executable unit-pos-3
                     , T2714
                     , T2736
                     , T2807
+                    , T2807_2
+                    , T2807NoPrelude
+                    , T2807_3
+                    , T2807EmbedInt
                     , T385
                     , T531
                     , T595a
@@ -1853,6 +1877,7 @@ executable unit-pos-3
                     , WBL0
                     , WBL
                     , WhyLH
+                    , WellSortedQualifiers
                     , Words1
                     , Words
                     , Wrap0
@@ -1865,6 +1890,7 @@ executable unit-pos-3
                     , ZipW1
                     , ZipW2
                     , ZipW
+                    , SynonymOfSynonymParam
                     --- IGNORED
                     -- , Variance
 
@@ -1950,6 +1976,7 @@ executable unit-pos-4
                     , Cat
                     , CharLiterals
                     , CheckedNum
+                    , CheckVarCallers
                     , Chunks
                     , Class2
                     , Class
@@ -1964,6 +1991,7 @@ executable unit-pos-4
                     , Compare2
                     , CompareConstraints
                     , Compare
+                    , CompleteSynonyms
                     , CompoundKindSubstitution
                     , Comprehension
                     , ComprehensionTerm
@@ -2003,6 +2031,7 @@ executable unit-pos-4
                     , Elim_ex_map_1
                     , Elim_ex_map_2
                     , Elim_ex_map_3
+                    , EmptyCaseFunction
                     , Eqelems
                     , Eq_poly_measure
                     , Eval
@@ -2792,10 +2821,16 @@ executable typeclass-pos
                     , T2832ReexportC
                     , T2832Reflected
                     , T2833
+                    , T2870
                     , T2838
                     , T2838Lib
                     , T2838Reflect
                     , T2838ReflectLib
+                    , T2849
+                    , T2849Import
+                    , T2443
+                    , T2443PolyKinds
+                    , T2863
 
     build-depends:    base
                     , liquid-prelude
@@ -2834,10 +2869,17 @@ executable typeclass-neg
                     , T2832ReexportC
                     , T2832Reflected
                     , T2833
+                    , T2870
                     , T2838
                     , T2838Lib
                     , T2838Reflect
                     , T2838ReflectLib
+                    , T2849
+                    , T2443
+                    , T2443PolyKinds
+                    , T2836
+                    , T2836Unqualified
+                    , T2863
 
     build-depends:    base
                     , liquid-prelude

@@ -2,6 +2,102 @@
 
 ## Next
 
+- Fix a stack overflow in the plugin on a parameterised data type that is
+  recursive through a synonym of a synonym, like `data F a = Node a (Ts a)`
+  with `type Ts a = Fs a` and `type Fs a = [F a]`. The variance computation
+  did not expand synonyms and never reached the data type behind them
+  [#2874](https://github.com/ucsd-progsys/liquidhaskell/issues/2874)
+  [#2875](https://github.com/ucsd-progsys/liquidhaskell/pull/2875)
+- Report where an abstract refinement is applied to a type that isn't a type
+  constructor, as in `(Int -> Int)<{\x -> true}>`. The error had no source
+  location, and with a type synonym of a function type it was a panic
+  [#2872](https://github.com/ucsd-progsys/liquidhaskell/issues/2872)
+- Keep the variables of specs apart from the functions that other modules
+  introduce with `define`. With `Data.Set` imported, refinements took a
+  parameter named `empty` for the empty set, so a wrong signature could pass.
+  Refinements mentioning a parameter named `rem` were rejected, even without any
+  import. Such a variable now hides the function, which can still be used with a
+  qualified name, as in `P.rem y 2` after `import qualified Prelude as P`
+  [#2867](https://github.com/ucsd-progsys/liquidhaskell/pull/2867)
+- Fix the signatures of inlines with `--typeclass`, as in `const x _ = x`,
+  which were checked against the result of the last argument. The arguments
+  that Liquid Haskell gives them, `x##1`, `x##2`, ..., were all named `x` when
+  elaborating the refinement with GHC, so the last one shadowed the others
+  [#2870](https://github.com/ucsd-progsys/liquidhaskell/issues/2870)
+  [#2871](https://github.com/ucsd-progsys/liquidhaskell/pull/2871)
+- Don't take a local variable for the field or function of a `measure`,
+  `inline`, `reflect` or `define` annotation. `{-@ measure f @-}` could fail for
+  a record field `f` when a let-bound variable had the same name
+  [#2879](https://github.com/ucsd-progsys/liquidhaskell/pull/2879)
+- Leave the callers of a function out of `--check-var` when the function has a
+  signature without holes. The callers that have no signature themselves were
+  always checked too
+  [#2877](https://github.com/ucsd-progsys/liquidhaskell/pull/2877)
+- Check the refinements of data and type families, as in `{v:Foo Int | false}`.
+  They were dropped when the arguments of the family had no refinements, so
+  wrong signatures could pass. A refinement that needs the instance of a type
+  family, as in `{v:F Int | v > 0}`, was dropped too and now gives an error
+  [#1519](https://github.com/ucsd-progsys/liquidhaskell/issues/1519)
+  [#2876](https://github.com/ucsd-progsys/liquidhaskell/pull/2876)
+- Don't panic with `Unexpected empty cases in casesToLg` on `case v of {}`, nor
+  on a match on pattern synonyms, like `Empty` and `:<|` of `Data.Sequence`.
+  Such a match is reported as not exhaustive, even with a `COMPLETE` pragma, and
+  `--no-totality` accepts it
+  [#2878](https://github.com/ucsd-progsys/liquidhaskell/pull/2878)
+- Report an error when a type constructor is given only some of the abstract
+  refinements it declares, as in `T <p> a` when `T` declares two. This used to
+  panic with `meets: unbalanced rs`, or to be accepted silently. Giving none
+  is still allowed
+  [#297](https://github.com/ucsd-progsys/liquidhaskell/issues/297)
+  [#2882](https://github.com/ucsd-progsys/liquidhaskell/pull/2882)
+- Suggest class methods, data constructors and reflected functions in scope
+  when a name in a specification cannot be resolved, written with the
+  qualifier they are in scope with, like `L.int` for a typo `L.it`, or for
+  `it`, with `import qualified Lib as L`
+  [#2836](https://github.com/ucsd-progsys/liquidhaskell/issues/2836)
+  [#2862](https://github.com/ucsd-progsys/liquidhaskell/pull/2862)
+- Allow class measures like `len` in specifications with `--typeclass`. They
+  were reported as not in scope, because the elaboration of specifications
+  with GHC only knew about the other measures
+  [#2863](https://github.com/ucsd-progsys/liquidhaskell/issues/2863)
+  [#2869](https://github.com/ucsd-progsys/liquidhaskell/pull/2869)
+- Give each wildcard of a measure equation, as in `third (P _ _ z) = z`, its own
+  name. They shared one, so LiquidHaskell took the fields they stand for to be
+  equal: `{p:P | fa p == 2}`, on the first field, was accepted for `P 1 2 3`,
+  and fields of different types made it reject the constructor
+  [#2865](https://github.com/ucsd-progsys/liquidhaskell/pull/2865)
+- Allow reflecting functions with `--typeclass` when they use an instance
+  dictionary built from other instances, like `HasInt [Bool]` from
+  `HasInt a => HasInt [a]`. GHC binds such dictionaries at the top level, and
+  they are now inlined in the definition of the reflected function
+  [#2849](https://github.com/ucsd-progsys/liquidhaskell/issues/2849)
+  [#2861](https://github.com/ucsd-progsys/liquidhaskell/pull/2861)
+- Report the failures of Liquid Fixpoint on ill-sorted refinements as errors
+  at the location of the code, instead of an internal `Uh oh` error. These
+  happen, for instance, with `/` on `Rational` when `Ratio` is embedded as
+  `int`, or with `/` on a type that has no numeric embedding, like `Centi`
+  [#2807](https://github.com/ucsd-progsys/liquidhaskell/issues/2807)
+  [#2856](https://github.com/ucsd-progsys/liquidhaskell/pull/2856)
+- Flush stdout after the plugin prints, so that the `LIQUID: SAFE` line, the
+  output of `--help` and `--version`, and the core dumps show up on Windows
+  [#2854](https://github.com/ucsd-progsys/liquidhaskell/issues/2854)
+  [#2858](https://github.com/ucsd-progsys/liquidhaskell/pull/2858)
+- Warn when a lazy variable has a signature, since its refinements are neither
+  checked against its definition nor assumed where it is used, and document it
+  [#2854](https://github.com/ucsd-progsys/liquidhaskell/issues/2854)
+  [#2868](https://github.com/ucsd-progsys/liquidhaskell/pull/2868)
+- Fix a panic with `--typeclass` when a signature mentions a poly-kinded type
+  constructor, like a class `C a` with a method on `Proxy a` under `PolyKinds`.
+  The kind arguments were passed to GHC as visible arguments when elaborating
+  the signature
+  [#2443](https://github.com/ucsd-progsys/liquidhaskell/issues/2443)
+  [#2855](https://github.com/ucsd-progsys/liquidhaskell/pull/2855)
+- Reject `qualif` annotations whose body is ill-sorted, as in
+  `{-@ qualif Bad(v:Int, x:Bool) { v > x } @-}`. Liquid Fixpoint ignored such
+  qualifiers without any warning. Qualifiers with sort variables in their
+  parameters, like `{-@ qualif CmpZ(v:a) { v < 0 } @-}`, are not checked yet
+  [#2851](https://github.com/ucsd-progsys/liquidhaskell/issues/2851)
+  [#2853](https://github.com/ucsd-progsys/liquidhaskell/pull/2853)
 - Allow reflecting functions with local recursive definitions, as in
   `foldr f z = go where go [] = z; go (x:xs) = f x (go xs)`. The local
   definitions are lifted to functions of their own, which take the variables

@@ -22,6 +22,7 @@ import           Liquid.GHC.API                   as Ghc hiding ( Located
                                                                                  , text
                                                                                  , (<+>)
                                                                                  , panic
+                                                                                 , nest
                                                                                  , ($+$)
                                                                                  , empty
                                                                                  )
@@ -31,6 +32,7 @@ import           Data.Maybe
 import           Data.Function                             (on)
 import           Text.PrettyPrint.HughesPJ                 hiding ((<>))
 import qualified Data.List                                 as L
+import           System.FilePath                           (dropExtension)
 import qualified Data.HashMap.Strict                       as M
 import qualified Data.HashSet                              as S
 import           Data.Hashable
@@ -159,9 +161,10 @@ checkStratCtor ltycon spec datacon
 ----------------------------------------------------------------------------------------------
 -- | Checking BareSpec ------------------------------------------------------------------------
 ----------------------------------------------------------------------------------------------
-checkBareSpec :: Ms.BareSpec -> Either Diagnostics ()
+-- | Checks a spec, and returns the warnings if there are no errors.
+checkBareSpec :: Ms.BareSpec -> Either Diagnostics [Warning]
 checkBareSpec sp
-  | allChecks == emptyDiagnostics = Right ()
+  | noErrors allChecks = Right (allWarnings allChecks)
   | otherwise = Left allChecks
   where
     allChecks = mconcat [ checkUnique   "measure"    measures
@@ -172,12 +175,26 @@ checkBareSpec sp
                                                      , reflects
                                                      , S.fromList fields
                                                      ]
+                        , mkDiagnostics (lazyVarSigWarnings sp) []
                         ]
     inlines   = S.map (fmap getLHNameSymbol) (Ms.inlines sp)
     hmeasures = S.map (fmap getLHNameSymbol) (Ms.hmeas sp)
     reflects  = S.map (fmap getLHNameSymbol) (Ms.reflects sp)
     measures  = fmap getLHNameSymbol . msName <$> Ms.measures sp
     fields    = map (fmap getLHNameSymbol) $ concatMap dataDeclFields (Ms.dataDecls sp)
+
+-- | Warns about the signatures of lazy variables, which are neither checked
+-- against their definitions nor assumed where the variables are used (#2854).
+lazyVarSigWarnings :: Ms.BareSpec -> [Warning]
+lazyVarSigWarnings spec =
+  [ mkWarning (GM.fSrcSpan t) $
+      text "The signature of the lazy variable" <+> (text "`" <> pprint (val x) <> text "`") <+> text "is ignored"
+        $+$ nest 4 (text "The refinements of lazy variables are not checked, nor assumed where they are used.")
+  | (x, t) <- Ms.sigs spec
+  , val x `S.member` lazyVars
+  ]
+  where
+    lazyVars = S.map val (Ms.lvars spec)
 
 -- | Check that no data constructor is refined both in a @data@ declaration and
 -- with a signature. It would get both types, which could contradict each other.
@@ -267,7 +284,7 @@ checkTargetSpec specs src env cbs tsp
                      -- <> foldMap checkMismatch sigs
                      <> foldMap checkMismatch (L.filter (\(v,_) -> not (GM.isSCSel v || GM.isMethod v)) sigs)
                      <> checkDuplicate                                            (gsTySigs     (gsSig tsp))
-                     -- TODO-REBARE ++ checkQualifiers env                                       (gsQualifiers (gsQual sp))
+                     <> runReader (checkQualifiers src env (gsQualifiers (gsQual tsp))) ef
                      <> checkDuplicate                                            (gsAsmSigs    (gsSig tsp))
                      <> checkDupIntersect                                         (gsTySigs (gsSig tsp)) (gsAsmSigs (gsSig tsp))
                      <> checkRTAliases "Type Alias" env myTAliases
@@ -302,8 +319,8 @@ checkTargetSpec specs src env cbs tsp
     ef               = mkElabFlags (smtsolver $ getConfig tsp)
 
 mkElabFlags :: Maybe FC.SMTSolver -> FC.ElabFlags
-mkElabFlags Nothing    = FC.ElabFlags False False
-mkElabFlags (Just slv) = FC.mkElabFlags slv False
+mkElabFlags Nothing    = FC.ElabFlags False
+mkElabFlags (Just _)  = FC.ElabFlags False
 
 
 -- | Tests that the returned refinement type of data constructors has predicate @True@ or @prop v == e@.
@@ -504,6 +521,35 @@ checkBind bsc s emb tcEnv env (v, t) =
   where
     msg                      = ErrTySpec (GM.fSrcSpan t) (Just s) (pprint v) (val t)
 
+
+-- | Check that the qualifiers declared in the target module with @qualif@
+-- annotations are well sorted. Liquid Fixpoint ignores ill-sorted
+-- qualifiers, which would make the annotation silently useless.
+--
+-- Qualifiers from dependencies were checked when the dependencies were
+-- verified.
+--
+-- Qualifiers with sort variables in their parameters, like
+-- @qualif CmpZ(v:a) { v < 0 }@, are not checked: Liquid Fixpoint instantiates
+-- the variables when using the qualifier, and the body only needs to be well
+-- sorted for some instantiation.
+checkQualifiers :: TargetSrc -> F.SEnv F.SortedReft -> [F.Qualifier] -> ElabM Diagnostics
+checkQualifiers src env qs = do
+  errs <- mapM checkQualifier (filter (\q -> inTarget q && monomorphic q) qs)
+  pure $ mkDiagnostics mempty (catMaybes errs)
+  where
+    inTarget q = dropExtension (F.sourceName (F.qPos q)) == dropExtension (giTarget src)
+    monomorphic q = not (any (hasSortVar . F.qpSort) (F.qParams q))
+    -- Qualifier parameters have their sort variables as 'F.FVar', see 'F.mkQual'.
+    hasSortVar (F.FVar _)      = True
+    hasSortVar (F.FObj _)      = True
+    hasSortVar (F.FAbs _ _)    = True
+    hasSortVar (F.FFunc s1 s2) = hasSortVar s1 || hasSortVar s2
+    hasSortVar (F.FApp s1 s2)  = hasSortVar s1 || hasSortVar s2
+    hasSortVar _               = False
+    checkQualifier q = fmap (mkError q) <$> checkSorted (F.SS (F.qPos q) (F.qPos q)) (env' q) (F.qBody q)
+    env' q = F.sr_sort <$> L.foldl' (\e p -> F.insertSEnv (F.qpSym p) (F.trueSortedReft (F.qpSort p)) e) env (F.qParams q)
+    mkError q = ErrBadQual (GM.sourcePosSrcSpan $ F.qPos q) (pprint $ F.qName q)
 
 checkTerminationExpr :: (Eq v, PPrint v)
                      => F.TCEmb TyCon

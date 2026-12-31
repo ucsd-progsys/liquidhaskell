@@ -31,7 +31,7 @@ import           Language.Haskell.Liquid.Types.Errors
 import           Language.Haskell.Liquid.Types.RType
 import           Language.Haskell.Liquid.Types.RTypeOp
 import           Language.Haskell.Liquid.Types.RefType
-                                                ( ofType, toType )
+                                                ( ofType )
 import qualified Data.List                     as L
 import qualified Data.HashMap.Strict           as M
 import qualified Data.HashSet                  as S
@@ -41,6 +41,12 @@ import           Control.Monad                  ( forM )
 import           Data.Char                      ( isUpper )
 import           GHC.Types.Name.Occurrence
 import           GHC.Types.Id                   ( mkLocalId )
+import           GHC.Rename.HsType              ( rnHsSigType )
+import           GHC.Tc.Errors.Types            ( HsDocContext(TypeSigCtx) )
+import           GHC.Tc.Gen.HsType              ( tcHsSigType )
+import           GHC.Tc.Types.Origin            ( UserTypeCtxt(FunSigCtxt), ReportRedundantConstraints(NoRRC) )
+import           GHC.Types.Basic                ( TypeOrKind(TypeLevel) )
+import           GHC.Core.TyCon                 ( isVisibleTyConBinder )
 import           GHC.Tc.Utils.Env               ( tcExtendIdEnv )
 import qualified Liquid.GHC.API as Ghc
 import qualified Data.Maybe                    as Mb
@@ -267,7 +273,7 @@ buildHsExpr result = go
     go = \case
       RFun bind _ tin tout _
         | isClassType tin -> go tout
-        | otherwise       -> mkHsLam (noLocA [nlVarPat (varSymbolToRdrName bind)]) (go tout)
+        | otherwise       -> mkHsLam (noLocA [nlVarPat (binderRdrName bind)]) (go tout)
       RAllT _ t _ -> go t
       REx _ _ t -> go t
       RAppTy _ t _ -> go t
@@ -344,12 +350,14 @@ withLogicFunctions
   -> (SpecType -> TcRn SpecType)
   -> SpecType
   -> TcRn SpecType
-withLogicFunctions [] elaborate t = elaborate t
-withLogicFunctions fs elaborate t = do
+withLogicFunctions fs0 elaborate t = case filter ((`S.member` usedSymbols) . fst) fs0 of
+ [] -> elaborate t
+ fs -> do
   standIns <- forM fs $ \(x, ft) -> do
     u <- getUniqueM
     let n = mkInternalName u (mkVarOcc (F.symbolString (standInSymbol x))) noSrcSpan
-    pure (x, mkLocalId n ManyTy (logicFunctionType ft))
+    ty <- logicFunctionType n ft
+    pure (x, mkLocalId n ManyTy ty)
   let toStandIn = M.fromList [ (x, standInSymbol x) | (x, _) <- fs ]
       fromStandIn = M.fromList $
         [ (standInSymbol x, x) | (x, _) <- fs ] ++
@@ -358,16 +366,20 @@ withLogicFunctions fs elaborate t = do
           elaborate (substSymbols toStandIn t)
   pure (substSymbols fromStandIn t')
  where
+  usedSymbols = foldReft False (\_ r xs -> F.syms r `S.union` xs) S.empty t
   -- Starting with a lowercase letter, the stand-in is not taken to be
   -- qualified, and it cannot be the name of a local binder in a refinement.
   standInSymbol = F.mappendSym "logic$"
   substSymbols m = fmap (F.substa (\x -> M.lookupDefault x x m))
-  -- 'toType' quantifies type variables visibly, as in @forall a -> t@, so GHC
-  -- would take the first argument of a polymorphic function to be a type.
-  -- Quantify them invisibly instead, as in @forall a. t@.
-  logicFunctionType ft =
-    let (tvs, body) = splitForAllTyCoVars (toType False ft)
-     in mkSpecForAllTys tvs body
+  -- GHC renames and kind-checks the type of the function, as it does with the
+  -- types of the wired-in functions. Building the type with 'toType' instead
+  -- gives kind @*@ to all the type variables, and the same unique (see
+  -- 'GM.stringTyVar'), which breaks types like @forall f a. f a -> Int@ of the
+  -- class measure @len@ (#2863).
+  logicFunctionType n ft = discardConstraints $ do
+    let sig = noLocA $ HsSig noExtField (HsOuterImplicit noExtField) (specTypeToLHsType ft)
+    (sig', _) <- rnHsSigType (TypeSigCtx []) TypeLevel sig
+    tcHsSigType (FunSigCtxt n NoRRC) sig'
 
 elaborateSpecType'
   :: (CoreExpr -> SpecType -> TcRn ())
@@ -717,8 +729,9 @@ fixExprToHsExpr env (F.EVar x)
   | x == F.symbol (show '[]) = nlHsVar (getRdrName nilDataCon)
   | x == F.symbol (show '(:)) = nlHsVar (getRdrName consDataCon)
   | Just n <- tupleDataConRdrName x = nlHsVar n
+  | x `S.member` fixBinders env = nlHsVar (binderRdrName x)
   | Just n <- M.lookup x (fixGlobals env) = nlHsVar n
-  | otherwise = GM.notracePpr "Var" $ nlHsVar (symbolToRdrName (fixBinders env) x)
+  | otherwise = GM.notracePpr "Var" $ nlHsVar (symbolToRdrName x)
 fixExprToHsExpr env (F.EApp e0 e1) =
   mkHsApp (fixExprToHsExpr env e0) (fixExprToHsExpr env e1)
 fixExprToHsExpr env (F.ENeg e) =
@@ -809,20 +822,25 @@ symbolToRdrNameNs ns x
   where (modName, s) = GM.splitModuleName x
 
 
-varSymbolToRdrName :: F.Symbol -> RdrName
-varSymbolToRdrName = symbolToRdrNameNs varName
+-- | The name of a binder of the specification in the expression that is
+-- elaborated with GHC. It keeps the whole symbol: the arguments that Liquid
+-- Haskell gives to the signatures of inlines and measures, like @x##1@ and
+-- @x##2@. The binders are mapped back to the original ones by position after
+-- elaborating.
+binderRdrName :: F.Symbol -> RdrName
+binderRdrName = mkUnqual varName . mkFastString . F.symbolString
 
 
 -- don't use this function...
-symbolToRdrName :: S.HashSet F.Symbol -> F.Symbol -> RdrName
-symbolToRdrName env x
+symbolToRdrName :: F.Symbol -> RdrName
+symbolToRdrName x
   | F.isNonSymbol modName = mkUnqual ns (mkFastString (F.symbolString s))
   | otherwise = mkQual
     ns
     (mkFastString (F.symbolString modName), mkFastString (F.symbolString s))
  where
   (modName, s) = GM.splitModuleName x
-  ns | not (S.member x env), Just (c, _) <- F.unconsSym s, isUpper c = dataName
+  ns | Just (c, _) <- F.unconsSym s, isUpper c = dataName
      | otherwise = varName
 
 
@@ -849,9 +867,15 @@ specTypeToLHsType = \case
       )
       (specTypeToLHsType t)
     RAllP _ ty -> specTypeToLHsType ty
+    -- The arguments include the invisible ones, like the kind @k@ in
+    -- @Proxy \@k a@ or in a poly-kinded class. GHC rejects them as visible
+    -- arguments, so they are left for GHC to infer.
     RApp RTyCon { rtc_tc = tc } ts _ _ -> mkHsTyConApp
       (getRdrName tc)
-      [ specTypeToLHsType t | t <- ts, notExprArg t ]
+      [ specTypeToLHsType t
+      | (vis, t) <- zip (map isVisibleTyConBinder (tyConBinders tc) ++ repeat True) ts
+      , vis
+      ]
     REx _ tin tout -> nlHsFunTy (specTypeToLHsType tin) (specTypeToLHsType tout)
     RAppTy _ (RExprArg _) _ ->
       impossible Nothing "RExprArg should not appear here"

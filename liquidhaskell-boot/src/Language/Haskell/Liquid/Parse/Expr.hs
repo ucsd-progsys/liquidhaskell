@@ -811,7 +811,7 @@ bops = List.foldl' (flip addOperator) initOpTable builtinOps
                  , FInfix  (Just 6) "-"   (Just $ const $ EBin Minus) AssocLeft
                  , FInfix  (Just 6) "+"   (Just $ const $ EBin Plus)  AssocLeft
                  , FInfix  (Just 9) "."   Nothing                     AssocRight
-                 , FInfix (Just 7) "/"   (Just $ const $ EBin RDiv) AssocLeft
+                 , FInfix (Just 7) "/"   (Just $ const realDiv) AssocLeft
                 --  --
                  , FInfix  (Just 4) "=="  (Just $ const $ PAtom Eq)  AssocNone
                  , FInfix  (Just 4) "="   (Just $ const $ PAtom Eq)  AssocNone
@@ -831,6 +831,20 @@ bops = List.foldl' (flip addOperator) initOpTable builtinOps
                  , FInfix  (Just 1) "<=>" (Just $ const PIff) AssocRight
                  , FPrefix (Just 9) "~"   (Just $ const PNot)
                  ]
+
+-- | Real division. Integer literals in either operand are read as real
+--   literals, also inside @+@, @-@ and @*@ (and negation) there, so
+--   @1 / 2@ means @1.0 / 2.0@ and @(1 + 1) / 2@ means @(1.0 + 1.0) / 2.0@,
+--   instead of being sort errors. Anything else, like a variable or a
+--   function application, is left as it is.
+realDiv :: ExprL -> ExprL -> ExprL
+realDiv e1 e2 = EBin RDiv (realLit e1) (realLit e2)
+  where
+    realLit (ECon (I n))             = ECon (R (fromInteger n))
+    realLit (ENeg e)                 = ENeg (realLit e)
+    realLit (EBin op a b)
+      | op `elem` [Plus, Minus, Times] = EBin op (realLit a) (realLit b)
+    realLit e                        = e
 
 -- | Parser for function applications.
 funAppP :: Parser ExprL

@@ -76,7 +76,7 @@ checkTargetInfo info = do
 newPrune :: Config -> [CoreBind] -> FilePath -> TargetInfo -> IO (Either [CoreBind] [DC.DiffCheck])
 newPrune cfg cbs tgt info
   | not (null vs) = return . Right $ [DC.thin cbs sp vs]
-  | timeBinds cfg = return . Right $ [DC.thin cbs sp [v] | v <- expVars]
+  | timeBinds cfg = return . Right $ [DC.thinWithCallers cbs sp [v] | v <- expVars]
   | diffcheck cfg = maybeEither cbs <$> DC.slice tgt cbs sp
   | otherwise     = return $ Left (ignoreCoreBinds ignores cbs)
   where

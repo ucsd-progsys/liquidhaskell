@@ -169,6 +169,26 @@ testSpecP =
        parseSingleSpec "expression Avg Xs = ((sumD Xs) / (lenD Xs))" @?==
           "predicate Avg Xs  =  sumD Xs /. lenD Xs"
 
+    , testCase "expression with integer literals in a division" $
+       parseSingleSpec "expression Half = 1 / 2" @?==
+          "predicate Half  =  1.0 /. 2.0"
+
+    , testCase "expression with a negated integer literal in a division" $
+       parseSingleSpec "expression Third X = X / (-3)" @?==
+          "predicate Third X  =  X /. (-3.0)"
+
+    , testCase "expression with integer literals under * in a division" $
+       parseSingleSpec "expression Q = 2 * 3 / 4" @?==
+          "predicate Q  =  (2.0 * 3.0) /. 4.0"
+
+    , testCase "expression with integer literals under + in a division" $
+       parseSingleSpec "expression Q = (1 + 1) / 2" @?==
+          "predicate Q  =  (1.0 + 1.0) /. 2.0"
+
+    , testCase "expression with a function application in a division" $
+       parseSingleSpec "expression Q X = (f 1) / 2" @?==
+          "predicate Q X  =  f 1 /. 2.0"
+
     , testCase "embed" $
        parseSingleSpec "embed Set as Set_Set" @?==
           "embed Set as Set_Set"

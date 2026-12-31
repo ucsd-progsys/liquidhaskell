@@ -419,7 +419,7 @@ data FEnv = FE
 
 insertFEnv :: FEnv -> ((F.Symbol, F.Sort), F.BindId) -> FEnv
 insertFEnv (FE benv env ienv) ((x, t), i)
-  = FE (F.insertsIBindEnv [i] benv)
+  = FE (F.insertsIBindEnv [i] (maybe benv (`F.deleteIBindEnv` benv) (F.lookupSEnv x ienv)))
        (F.insertSEnv x t      env)
        (F.insertSEnv x i      ienv)
 

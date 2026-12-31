@@ -71,7 +71,7 @@ import           Control.Monad.Except (ExceptT, runExceptT, throwError)
 import           Control.Monad ((<=<), mplus, unless, void)
 import           Control.Monad.Identity
 import           Control.Monad.State.Strict
-import           Data.Bifunctor (first, second)
+import           Data.Bifunctor (bimap, first, second)
 import qualified Data.Char                               as Char
 import           Data.Coerce (coerce)
 import           Data.Data (Data, gmapM)
@@ -83,7 +83,7 @@ import qualified Data.HashMap.Strict                     as HM
 import           Data.List (find, isSuffixOf, nubBy, partition)
 import           Data.List.Extra (dropEnd)
 import qualified Data.Map as Map
-import           Data.Maybe (mapMaybe, maybeToList)
+import           Data.Maybe (isJust, mapMaybe, maybeToList)
 import qualified Data.Text                               as Text
 import qualified GHC.Types.Name.Occurrence
 
@@ -161,6 +161,7 @@ collectInlinesAndDefines deps = HS.unions
 -- type aliases and GlobalRdrEnv.
 resolveLHNames
   :: Config
+  -> GHC.DynFlags
   -> GHC.Module
   -> LocalVars
   -> GHC.ImportedMods
@@ -168,7 +169,7 @@ resolveLHNames
   -> BareSpecParsed
   -> TargetDependencies
   -> Either [Error] (BareSpec, LogicNameEnv, LogicMap)
-resolveLHNames cfg thisModule localVars impMods globalRdrEnv bareSpec0 dependencies =
+resolveLHNames cfg dflags thisModule localVars impMods globalRdrEnv bareSpec0 dependencies =
   flip evalState RenameOutput { roErrors = [], roUsedNames = [], roUsedDataCons = mempty } $
     runExceptT $ do
       -- Prepare type aliases for resolution.
@@ -186,6 +187,12 @@ resolveLHNames cfg thisModule localVars impMods globalRdrEnv bareSpec0 dependenc
       let sp0' = sp0
                    { dataDecls  = map resolveDataDeclHeadName (dataDecls  sp0)
                    , newtyDecls = map resolveDataDeclHeadName (newtyDecls sp0)
+                   , hmeas      = HS.map resolveTopLevelVar (hmeas sp0)
+                   , inlines    = HS.map resolveTopLevelVar (inlines sp0)
+                   , reflects   = HS.map resolveTopLevelVar (reflects sp0)
+                   , opaqueReflects = HS.map resolveTopLevelVar (opaqueReflects sp0)
+                   , asmReflectSigs = map (bimap resolveTopLevelVar resolveTopLevelVar) (asmReflectSigs sp0)
+                   , defines    = map (first resolveTopLevelVar) (defines sp0)
                    }
 
       -- First resolution pass: A generic traversal that resolves names
@@ -213,6 +220,7 @@ resolveLHNames cfg thisModule localVars impMods globalRdrEnv bareSpec0 dependenc
       sp3 <- lift $ fromBareSpecLHName <$>
                   resolveLogicNames
                     cfg
+                    dflags
                     thisModule
                     inScopeEnv
                     globalRdrEnv
@@ -252,9 +260,14 @@ resolveLHNames cfg thisModule localVars impMods globalRdrEnv bareSpec0 dependenc
     lmap =
         (LH.listLMap <>) $
         mconcat $
-        map (mkLogicMap . HM.map (fmap lhNameToResolvedSymbol) . liftedDefines) $
+        map (mkLogicMap . HM.mapWithKey resolveDefine . liftedDefines) $
         HM.elems $
         getDependencies dependencies
+
+    -- Imported defines go by their resolved name, which is the key @s@. The name
+    -- as written, like @size@ in @define size x = ...@, would capture the
+    -- variables of the specs that happen to have the same name.
+    resolveDefine s d = (lhNameToResolvedSymbol <$> d) { lmVar = s <$ lmVar d }
 
     resolveFieldLogicName n =
       case n of
@@ -280,6 +293,15 @@ resolveLHNames cfg thisModule localVars impMods globalRdrEnv bareSpec0 dependenc
               [e] -> LHNResolved (LHRGHC (GHC.greName e)) s <$ lname
               _   -> lname  -- leave unresolved; normal pass will handle it
           _ -> lname  -- already resolved or not a TyCon name
+
+    -- | Only fields and top-level functions can be lifted to the logic, so
+    -- 'resolveLHName' must not pick a local variable that has the same name.
+    resolveTopLevelVar lname = case val lname of
+        LHNUnresolved ns@(LHVarName _) s
+          | not (isDataCon s)
+          , [e] <- maybeDropImported ns $ GHC.lookupGRE globalRdrEnv (mkLookupGRE ns s) ->
+            LHNResolved (LHRGHC (GHC.greName e)) s <$ lname
+        _ -> lname  -- leave unresolved; normal pass will handle it
 
     resolveLHName lname =
       case val lname of
@@ -833,6 +855,7 @@ collectLiftedSpecLogicNames sp = concat
 -- the names of data constructors that are found during renaming.
 resolveLogicNames
   :: Config
+  -> GHC.DynFlags
   -> GHC.Module
   -> InScopeNonReflectedEnv
   -> GHC.GlobalRdrEnv
@@ -843,7 +866,7 @@ resolveLogicNames
   -> HS.HashSet Symbol
   -> BareSpecParsed
   -> State RenameOutput BareSpecLHName
-resolveLogicNames cfg thisModule env globalRdrEnv lmap0 localVars lnameEnv privateReflectNames depsInlinesAndDefines sp = do
+resolveLogicNames cfg dflags thisModule env globalRdrEnv lmap0 localVars lnameEnv privateReflectNames depsInlinesAndDefines sp = do
     -- Instance measures must be defined for names of class measures.
     -- The names of class measures should be in @env@
     imeasures <- mapM (mapMeasureNamesM resolveIMeasLogicName) (imeasures sp)
@@ -890,7 +913,12 @@ resolveLogicNames cfg thisModule env globalRdrEnv lmap0 localVars lnameEnv priva
                       return $ makeLocalLHName s
                     | otherwise -> do
                         addError $
-                          errResolveWithHint desugaringHint alts "logic name" "Cannot resolve name" ls
+                          errResolveWithHint
+                            desugaringHint
+                            (greSuggestions cfg dflags globalRdrEnv lmap0 lnameEnv depsInlinesAndDefines s ++ alts)
+                            "logic name"
+                            "Cannot resolve name"
+                            ls
                         return $ makeLocalLHName s
           Right [(_, lhname, _)] -> pure lhname
           -- In case of multiple matches, we give precedence to locally defined
@@ -973,7 +1001,7 @@ resolveLogicNames cfg thisModule env globalRdrEnv lmap0 localVars lnameEnv priva
         [e]
           | GHC.Vanilla <- GHC.greInfo e
           , Just pName <- GHC.greParent_maybe e
-          , isClassTyCon pName ->
+          , isClassTyCon globalRdrEnv pName ->
             Just $ do
               let n = GHC.greName e
               -- Do not register the class selector as reflected: typeclass
@@ -989,19 +1017,6 @@ resolveLogicNames cfg thisModule env globalRdrEnv lmap0 localVars lnameEnv priva
               return lhName
         _ -> Nothing
 
-    -- The parent is looked up by its 'Name', since it might be in scope only
-    -- with a qualifier, as in @import qualified M as Q@ (#2832).
-    isClassTyCon parentName =
-      case GHC.lookupGRE_Name globalRdrEnv parentName of
-        Just parentGre ->
-          case GHC.greInfo parentGre of
-            GHC.IAmTyCon GHC.ClassFlavour -> True
-            _ -> False
-        -- The class is not in scope, as in @import M (method)@. Then the
-        -- parent of a variable can only be a class, since fields and data
-        -- constructors have their own 'GREInfo'.
-        Nothing -> True
-
     -- Resolves names of reflected functions or names in the logic map
     --
     -- Names of reflected functions are resolved here because, to be in scope,
@@ -1012,7 +1027,7 @@ resolveLogicNames cfg thisModule env globalRdrEnv lmap0 localVars lnameEnv priva
       let gres =
             GHC.lookupGRE globalRdrEnv $
             mkLookupGRE (LHVarName LHAnyModuleNameF) (val s)
-          refls = mapMaybe (findReflection . GHC.greName) gres
+          refls = mapMaybe (findReflection lnameEnv . GHC.greName) gres
       case refls of
         [lhName] -> Just $ return lhName
         _ | HS.member s privateReflectNames
@@ -1042,8 +1057,80 @@ resolveLogicNames cfg thisModule env globalRdrEnv lmap0 localVars lnameEnv priva
                  )
               return $ makeLocalLHName $ val s
 
-    findReflection :: GHC.Name -> Maybe LHName
-    findReflection n = GHC.lookupNameEnv (lneReflected lnameEnv) n
+findReflection :: LogicNameEnv -> GHC.Name -> Maybe LHName
+findReflection lnameEnv n = GHC.lookupNameEnv (lneReflected lnameEnv) n
+
+-- | The 'Name' is a class type constructor.
+--
+-- Precondition: Call only when it is the parent of a GRE element with 'GREInfo' 'Vanilla',
+-- which is the case for class methods.
+isClassTyCon :: GHC.GlobalRdrEnv -> GHC.Name -> Bool
+isClassTyCon globalRdrEnv name =
+    case GHC.lookupGRE_Name globalRdrEnv name of
+      Just parentGre ->
+        case GHC.greInfo parentGre of
+          GHC.IAmTyCon GHC.ClassFlavour -> True
+          _ -> False
+      -- The class is not in scope, as in @import M (method)@. Then the
+      -- parent of a variable can only be a class, since fields and data
+      -- constructors have their own 'GREInfo'.
+      Nothing -> True
+
+-- | The names in the 'GlobalRdrEnv' that are close to the given symbol
+-- and that could be used in the logic: data constructors, reflected
+-- functions, names in the logic map, and class methods with
+-- @--typeclass@. They are the suggestions that GHC would give, written as
+-- they are in scope, like @L.int@ for @L.it@ or for @it@ with
+-- @import qualified Lib as L@ (#2836).
+greSuggestions
+  :: Config
+  -> GHC.DynFlags
+  -> GHC.GlobalRdrEnv
+  -> LogicMap
+  -> LogicNameEnv
+  -> HS.HashSet Symbol
+  -> Symbol
+  -> [Symbol]
+greSuggestions cfg dflags globalRdrEnv lmap0 lnameEnv depsInlinesAndDefines s0 =
+    map (symbol . similarNameString) $
+      GHC.similarNameSuggestions
+        (GHC.LF GHC.WL_Anything GHC.WL_Global)
+        dflags
+        logicRdrEnv
+        GHC.emptyLocalRdrEnv
+        (symbolRdrName s0)
+  where
+    logicRdrEnv =
+      GHC.mkGlobalRdrEnv $ filter isLogicGRE $ GHC.globalRdrEnvElts globalRdrEnv
+
+    similarNameString = \case
+      GHC.SimilarName n -> GHC.showPpr dflags n
+      GHC.SimilarRdrName rdr _ -> GHC.showPpr dflags rdr
+
+    symbolRdrName s =
+      let m = LH.takeModuleNames s
+          n = symbolString (LH.dropModuleNames s)
+          ns = case n of
+            c : _ | Char.isUpper c -> GHC.dataName
+            _ -> GHC.Types.Name.Occurrence.varName
+          occ = GHC.mkOccName ns n
+       in if m == "" then
+            GHC.mkRdrUnqual occ
+          else
+            GHC.mkRdrQual (GHC.mkModuleName (symbolString m)) occ
+
+    isLogicGRE e =
+      case GHC.greInfo e of
+        GHC.IAmConLike _ -> True
+        GHC.Vanilla
+          | Just p <- GHC.greParent_maybe e -> typeclass cfg && isClassTyCon globalRdrEnv p
+          | otherwise ->
+              isJust (findReflection lnameEnv n)
+              || HM.member (symbol n) (lmSymDefs lmap0)
+              || HS.member (symbol n) depsInlinesAndDefines
+        _ -> False
+      where
+        n = GHC.greName e
 
 mapMeasureNamesM :: Monad m => (Located LHName -> m (Located LHName)) -> MeasureV v ty ctor -> m (MeasureV v ty ctor)
 mapMeasureNamesM f m = do

@@ -195,6 +195,7 @@ import GHC.Builtin.Names              as Ghc
     , ordClassKey
     , ordClassName
     , plus_RDR
+    , ratioTyConName
     , times_RDR
     , varQual_RDR
     )
@@ -568,9 +569,17 @@ import GHC.Rename.Expr                as Ghc (rnLExpr)
 import GHC.Rename.Names               as Ghc
     ( renamePkgQual
     )
+import GHC.Rename.Unbound             as Ghc
+    ( LookingFor(LF)
+    , WhereLooking(WL_Global)
+    , similarNameSuggestions
+    )
 import GHC.Tc.Errors.Types            as Ghc
-    ( mkTcRnUnknownMessage )
+    ( WhatLooking(WL_Anything)
+    , mkTcRnUnknownMessage
+    )
 import GHC.Tc.Gen.Bind                as Ghc (tcValBinds)
+import GHC.Types.Hint                 as Ghc (SimilarName(..))
 import GHC.Tc.Gen.Expr                as Ghc (tcInferRho, tcInferSigma)
 import GHC.Tc.Solver                  as Ghc
     ( InferMode(NoRestrictions)
@@ -769,6 +778,8 @@ import GHC.Types.Name.Reader          as Ghc
     , isLocalGRE
     , lookupGRE
     , lookupGRE_Name
+    , emptyLocalRdrEnv
+    , mkGlobalRdrEnv
     , mkQual
     , mkRdrQual
     , mkRdrUnqual
