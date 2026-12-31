@@ -704,6 +704,8 @@ See tests:
 * tests/terminate/pos/PartialSigs1Of3PolyWhere.hs
 * tests/terminate/pos/PartialSigs1Of3PolyTop.hs
 * tests/terminate/pos/PartialSigs1Of66PolyWhere.hs
+* tests/terminate/pos/AliasWhere.hs
+* tests/terminate/neg/AliasUsedOutsideWhere.hs
 -}
 
 collectNonRecLets :: Expr t -> ([Bind t], Expr t)
