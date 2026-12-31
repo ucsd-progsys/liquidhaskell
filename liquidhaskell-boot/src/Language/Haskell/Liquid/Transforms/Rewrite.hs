@@ -450,7 +450,9 @@ inlineLoopBreakerRhs x e
 -- function written with its arguments, @v@ now has the lambdas that the
 -- termination check pairs with the parameters in the type of @v@.
 --
--- This rewrite removes @v0@ from the group. It is applied only if @v0@ is
+-- This rewrite removes @v0@ from the group. It cannot tell an alias that
+-- GHC made from one in the source, such as @more = go@, where the code
+-- outside the group may refer to @go@. So it is applied only if @v0@ is
 -- referred to from the group alone. Two checks establish that. An internal
 -- name means that no other module refers to @v0@, and the first argument
 -- holds the free variables of the code outside the group, which must not
@@ -640,7 +642,9 @@ hand side of the group. Then it does the same for @step@.
 The binder @go0@ goes away, so nothing outside the group may refer to it. Its
 internal name means that it is not visible outside the module. The variables
 free in the scope of the group are passed in so that an alias is left alone if
-that scope refers to @go0@.
+that scope refers to @go0@. The scope can only refer to @go0@ when the alias
+is one written in the source, such as @more = go@, which this rewrite cannot
+tell from one that GHC made.
 
 An alias that no member of the group calls is not a member of the group. It is
 a binding in the scope of the group, so the group has @step0@ and not @step@.
