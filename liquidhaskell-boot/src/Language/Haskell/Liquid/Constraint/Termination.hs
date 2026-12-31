@@ -186,6 +186,8 @@ consCBSizedTys consBind γ xes
        let vs    = zipWith collectArgs' ts es
        is0      <- mapM makeDecrIndex (zip vars ts) >>= checkSameLens
        sameTys  <- checkEqTypes =<< mapM checkIndex (zip4 vars vs ts is0)
+       let hasIxs = and $ zipWith (\v -> maybe True (< length v)) vs is0
+
        -- The size function of a group is taken from the type of one decreasing
        -- parameter and applied to all of them, so a group whose parameters have
        -- different types has no metric to build. Drop it: building one anyway
@@ -202,9 +204,13 @@ consCBSizedTys consBind γ xes
        -- the type of @more@ has one parameter, at index 0, and its right hand
        -- side has no lambda. Then recType would index past the end of an empty
        -- list. checkIndex has reported it with "No decreasing 0-th argument on
-       -- more".
-       let hasIxs = and $ zipWith (\v -> maybe True (< length v)) vs is0
+       -- more". A binding like @more = go@ gets here when the rewrite that
+       -- removes such aliases in "Language.Haskell.Liquid.Transforms.Rewrite"
+       -- has left it alone, as it does at the top level and when other code
+       -- refers to @go@.
+       -- See tests/terminate/neg/AliasUsedOutsideWhere.hs.
        let is = if sameTys && hasIxs then is0 else Nothing <$ is0
+
        let xeets = zipWith (\v i -> [((v,i), x) | x <- zip3 vars is $ map unTemplate ts]) vs is
        let rts   = (recType autoenv <$>) <$> xeets
        γ'       <- foldM extender γ (zip vars ts)
