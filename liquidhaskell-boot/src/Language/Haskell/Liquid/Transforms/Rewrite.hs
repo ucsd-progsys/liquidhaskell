@@ -465,10 +465,14 @@ inlineRecAliases scopeFvs xes0 = go xes0
       [] -> xes
       (x, y) : _ -> go (inlineAlias x y xes)
 
+    -- Whether the binding @x = y@ can be removed and @y@ renamed to @x@.
     isAlias xes x y =
          x /= y
+      -- The group binds y.
       && isJust (lookup y xes)
+      -- No other module can refer to y.
       && isInternalName (varName y)
+      -- The code outside the group does not refer to y.
       && not (y `elemVarSet` scopeFvs)
 
     inlineAlias x y xes =
@@ -515,8 +519,11 @@ inlineRecTuples scopeFvs xes0 = go xes0
     go xes = maybe xes go (listToMaybe (mapMaybe (untuple xes) xes))
 
     untuple xes (t, e)
+      -- t binds a tuple of the functions of an inner group.
       | Just (as, nrbinds, monos, ms) <- recTuple e
+      -- The code outside the group does not refer to t.
       , not (t `elemVarSet` scopeFvs)
+      -- In the group, only the selectors refer to t.
       , not (any (elemVarSet t . Ghc.exprFreeVars . snd) others)
       = Just $ others ++ polyBinds as nrbinds monos [ (m, v) | (v, is) <- sels, Just m <- [lookup is ms] ]
       | otherwise
