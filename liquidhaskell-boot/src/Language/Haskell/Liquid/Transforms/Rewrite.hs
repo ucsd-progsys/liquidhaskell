@@ -477,7 +477,12 @@ inlineRecAliases scopeFvs xes0 = go xes0
           subst = Ghc.extendIdSubst (Ghc.mkEmptySubst inScope) y (Var x)
        in [ (if z == y then x else z, Ghc.substExpr subst e) | (z, e) <- xes, z /= x ]
 
--- | Changes recursive groups of the form
+-- | Removes the tuple that GHC leaves in a recursive group when it desugars
+-- several bindings without a type signature whose types have type variables
+-- or class constraints. In the following, the source defines @v@ as @e0@
+-- and @w@ as @e1@. GHC binds them to local names @v0@ and @w0@ inside a
+-- tuple @t@, which takes the type and dictionary parameters @as@, and makes
+-- @v@ and @w@ select from it.
 --
 -- > letrec
 -- >   t = \as ->
@@ -489,14 +494,20 @@ inlineRecAliases scopeFvs xes0 = go xes0
 -- >   w = \as -> case t as of (_, y) -> y
 -- >   ...
 --
--- to the following with substitutions,
+-- becomes
 --
 -- > letrec
 -- >   v = \as -> e0 [ v0 := v as, w0 := w as ]
 -- >   w = \as -> e1 [ v0 := v as, w0 := w as ]
 -- >   ...
 --
--- provided that @t@ is used by nothing else.
+-- Afterwards @v@ and @w@ are bound to their definitions in the source, each
+-- taking the parameters @as@ first.
+--
+-- This rewrite removes @t@ from the group. It is applied only if @t@ is
+-- referred to by its selectors alone. So no other binding of the group may
+-- mention @t@, and the first argument holds the free variables of the code
+-- outside the group, which must not include @t@.
 -- See Note [Bindings without a signature in recursive groups].
 inlineRecTuples :: VarSet -> [(Id, CoreExpr)] -> [(Id, CoreExpr)]
 inlineRecTuples scopeFvs xes0 = go xes0
