@@ -540,12 +540,17 @@ inlineRecTuples scopeFvs xes0 = go xes0
           subst = Ghc.extendIdSubstList (Ghc.mkEmptySubst inScope) calls
        in [ (poly m, mkLams as (mkLets nrbinds (Ghc.substExpr subst e))) | (m, e) <- monos ]
 
--- | @recTuple e@ is @(as, bs, ves, vs)@ if @e@ has the form
+-- | If @e@ has the form
 --
--- > \as -> let bs in letrec ves in (vs)
+-- > \as -> let bs in letrec ves in (v0, .., vn)
 --
--- Each of @vs@ comes with its position in the tuple. This is a path of
--- indices, as GHC nests tuples when there are more than 64 components.
+-- then @recTuple e@ is
+--
+-- > Just (as, bs, ves, vs@[v0, .., vn])
+--
+-- with each of @vs@ paired with its position in the tuple. The position is
+-- a path of indices, as GHC nests tuples when there are more than 64
+-- components.
 recTuple :: CoreExpr -> Maybe ([Var], [CoreBind], [(Id, CoreExpr)], [([Int], Id)])
 recTuple e
   | (nrbinds, Let (Rec monos) body) <- collectNonRecLets e'
