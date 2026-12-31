@@ -430,22 +430,31 @@ inlineLoopBreakerRhs x e
     getVar (Var v) = Just v
     getVar _ = Nothing
 
--- | Changes recursive groups of the form
+-- | Removes the aliases that GHC leaves in a recursive group when it
+-- desugars bindings without a type signature. In the following, the source
+-- defines @v@ as @e0@. GHC binds @e0@ to a local name @v0@ and makes @v@ an
+-- alias of it. Any other binding of the group is @w@.
 --
 -- > letrec
 -- >   v0 = e0
 -- >   v = v0
 -- >   w = e1
 --
--- to
+-- becomes
 --
 -- > letrec
 -- >   v = e0 [ v0 := v ]
 -- >   w = e1 [ v0 := v ]
 --
--- where @w = e1@ stands for each of the other bindings of the group, provided
--- that @v0@ has an internal name and does not occur in the given set of
--- variables, which are those free in the scope of the group.
+-- Afterwards @v@ is bound to its definition in the source. Where that is a
+-- function written with its arguments, @v@ now has the lambdas that the
+-- termination check pairs with the parameters in the type of @v@.
+--
+-- This rewrite removes @v0@ from the group. It is applied only if @v0@ is
+-- referred to from the group alone. Two checks establish that. An internal
+-- name means that no other module refers to @v0@, and the first argument
+-- holds the free variables of the code outside the group, which must not
+-- include @v0@.
 -- See Note [Bindings without a signature in recursive groups].
 inlineRecAliases :: VarSet -> [(Id, CoreExpr)] -> [(Id, CoreExpr)]
 inlineRecAliases scopeFvs xes0 = go xes0
@@ -478,7 +487,7 @@ inlineRecAliases scopeFvs xes0 = go xes0
 -- >   w = \as -> case t as of (_, y) -> y
 -- >   ...
 --
--- to
+-- to the following with substitutions,
 --
 -- > letrec
 -- >   v = \as -> e0 [ v0 := v as, w0 := w as ]
