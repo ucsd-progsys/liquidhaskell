@@ -2686,6 +2686,7 @@ executable terminate-pos
 
     other-modules:
                       Ackermann
+                    , AliasWhere
                     , AutoTerm
                     , Div
                     , Lexicographic
@@ -2733,7 +2734,8 @@ executable terminate-neg
       buildable:      False
 
     other-modules:
-                      AutoTerm
+                      AliasUsedOutsideWhere
+                    , AutoTerm
                     , Div
                     , Even
                     , PartialSigs1Of2Let
