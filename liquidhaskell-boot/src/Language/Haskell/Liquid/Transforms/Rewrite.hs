@@ -611,8 +611,14 @@ The desugarer joins the two binders in one of three ways. Each way leaves the
 group with a member that is not a lambda, while its type is that of a function.
 The termination checker pairs the parameters in the type of a binder with the
 lambdas of its right hand side, and local specifications are attached to just
-one of @go@ and @go0@. So each of the three is rewritten, leaving one binder,
-a lambda, for each source binding.
+one of @go@ and @go0@. So each of the three is rewritten, leaving one binder
+for each source binding, bound to what the source wrote.
+
+None of the rewrites changes what a source binding denotes. After the wrapper
+and tuple rewrites a function takes its type and dictionary parameters again
+at every recursive call, where GHC's form takes them once. That could repeat
+work if the rewritten bindings were run. They never are. LiquidHaskell
+verifies the rewritten bindings and GHC compiles the original ones.
 
 1. A wrapper, when one binding has no signature.
 
