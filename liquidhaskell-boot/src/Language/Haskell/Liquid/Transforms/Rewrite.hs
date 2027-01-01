@@ -513,12 +513,12 @@ inlineLoopBreakerRhs x e
 removeRecAliases :: VarSet -> [(Id, CoreExpr)] -> [(Id, CoreExpr)]
 removeRecAliases scopeFvs xes0 = go xes0
   where
-    go xes = case [ (x, y) | (x, e) <- xes, Just y <- [isVar e], isAlias xes x y ] of
+    go xes = case [ (x, y) | (x, e) <- xes, Just y <- [isVar e], isRemovable xes x y ] of
       [] -> xes
-      (x, y) : _ -> go (inlineAlias x y xes)
+      (x, y) : _ -> go (removeAlias x y xes)
 
     -- Whether the binding @x = y@ can be removed and @y@ renamed to @x@.
-    isAlias xes x y =
+    isRemovable xes x y =
          x /= y
       -- The group binds y.
       && isJust (lookup y xes)
@@ -527,7 +527,7 @@ removeRecAliases scopeFvs xes0 = go xes0
       -- The code outside the group does not refer to y.
       && not (y `elemVarSet` scopeFvs)
 
-    inlineAlias x y xes =
+    removeAlias x y xes =
       let inScope = Ghc.mkInScopeSet $
             foldr (\(z, e) fvs -> Ghc.exprFreeVars (Var z) `unionVarSet` Ghc.exprFreeVars e `unionVarSet` fvs) emptyVarSet xes
           subst = Ghc.extendIdSubst (Ghc.mkEmptySubst inScope) y (Var x)
