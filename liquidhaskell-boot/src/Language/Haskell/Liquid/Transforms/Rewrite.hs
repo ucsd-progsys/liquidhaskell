@@ -427,11 +427,14 @@ floatInAliasesAndSelectors b bs = (b, bs)
 -- > v = \x1...xj y0...ym ->
 -- >   e0 [ v0 := v x1...xj y0...ym ]
 --
--- The same is done to the members of a recursive group, see
--- Note [Bindings without a signature in recursive groups].
+-- The same is done to each member of a recursive group that has this form.
+-- The tuples and the aliases that GHC leaves in such a group are removed too,
+-- by 'inlineRecTuples' and 'inlineRecAliases'.
+-- See Note [Bindings without a signature in recursive groups].
 --
--- The first argument is the variables that are free in the scope of the
--- binding, other than in the binding itself.
+-- The first argument holds the free variables of the code outside the
+-- binding. It is used for a recursive group alone, where it is passed on to
+-- 'inlineRecTuples' and 'inlineRecAliases'.
 inlineLoopBreaker :: VarSet -> Bind Id -> Bind Id
 inlineLoopBreaker _ (NonRec x e)
   | Just e' <- inlineLoopBreakerRhs x e
