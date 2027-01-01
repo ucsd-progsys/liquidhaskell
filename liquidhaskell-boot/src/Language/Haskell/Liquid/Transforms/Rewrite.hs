@@ -573,12 +573,24 @@ recTuple e
       | Just v <- isVar arg = Just [([i], v)]
       | otherwise = fmap (first (i :)) <$> tupleVars arg
 
--- | @tupleSelector e@ is @(as, e0, [i])@ if @e@ has the form
+-- | If @e@ has the form
 --
 -- > \as -> case e0 of (x0, .., xn) -> xi
 --
--- When @e0@ selects from a tuple in the same way, the result is the
--- scrutinee of @e0@ and the path of indices from there.
+-- then @tupleSelector e@ is
+--
+-- > Just (as, e0, [i])
+--
+-- GHC nests tuples when there are more than 64 components. Then @e0@ is
+-- itself a selection from a tuple, and for
+--
+-- > \as -> case (case e1 of (y0, .., ym) -> yj) of (x0, .., xn) -> xi
+--
+-- the result is
+--
+-- > Just (as, e1, [j, i])
+--
+-- and likewise for deeper nesting.
 tupleSelector :: CoreExpr -> Maybe ([Var], CoreExpr, [Int])
 tupleSelector e
   | Just (scrut, is) <- path e'
