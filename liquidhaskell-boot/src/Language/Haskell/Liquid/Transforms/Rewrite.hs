@@ -707,7 +707,7 @@ have the same name and differ in their uniques.
 The parameter @off@ is an offset into the list. It plays no part in
 termination. The name is the one used in the tests listed below.
 
-The desugarer joins the two binders in one of three ways. Each way leaves the
+The desugarer defines @go@ from @go0@ in one of three ways. Each way leaves the
 group with a member that is not a lambda, while its type is that of a function.
 The termination checker pairs the parameters in the type of a binder with the
 lambdas of its right hand side, and local specifications are attached to just
