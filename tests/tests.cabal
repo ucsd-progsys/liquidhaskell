@@ -2704,6 +2704,7 @@ executable terminate-pos
                     , PartialSigs1Of2Let
                     , PartialSigs1Of2Top
                     , PartialSigs1Of2Where
+                    , PartialSigs1Of3ClassWhere
                     , PartialSigs1Of3PolyLet
                     , PartialSigs1Of3PolyTop
                     , PartialSigs1Of3PolyTopExported
