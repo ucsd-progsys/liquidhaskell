@@ -42,9 +42,9 @@ import qualified Data.List as L
 rewriteBinds :: Config -> [CoreBind] -> [CoreBind]
 rewriteBinds cfg
   | simplifyCore cfg
-  -- 'inlineLoopBreakers' needs all of the top level bindings together. The
+  -- 'inlineLoopBreakerTop' needs all of the top level bindings together. The
   -- stages on either side of it rewrite one top level binding at a time.
-  = fmap afterLoopBreakers . inlineLoopBreakers . fmap beforeLoopBreakers
+  = fmap afterLoopBreakers . inlineLoopBreakerTop . fmap beforeLoopBreakers
   | otherwise
   = id
   where
@@ -338,8 +338,8 @@ inlineLoopBreakerTx (Let b e) = Just $ Let (inlineLoopBreaker (Ghc.exprFreeVars 
 inlineLoopBreakerTx _ = Nothing
 
 -- | Applies 'inlineLoopBreaker' to each of the top level bindings.
-inlineLoopBreakers :: [CoreBind] -> [CoreBind]
-inlineLoopBreakers = go []
+inlineLoopBreakerTop :: [CoreBind] -> [CoreBind]
+inlineLoopBreakerTop = go []
   where
     go done [] = reverse done
     go done (b : bs) =
