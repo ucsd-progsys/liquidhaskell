@@ -440,7 +440,10 @@ inlineLoopBreaker _ (NonRec x e)
   | Just e' <- inlineLoopBreakerRhs x e
   = Rec [(x, e')]
 inlineLoopBreaker scopeFvs (Rec xes)
-  = Rec $ inlineRecAliases scopeFvs [ (x, fromMaybe e (inlineLoopBreakerRhs x e)) | (x, e) <- inlineRecTuples scopeFvs xes ]
+  = Rec $ inlineRecAliases scopeFvs
+      [ (x, fromMaybe e $ inlineLoopBreakerRhs x e)
+      | (x, e) <- inlineRecTuples scopeFvs xes
+      ]
 inlineLoopBreaker _ b
   = b
 
