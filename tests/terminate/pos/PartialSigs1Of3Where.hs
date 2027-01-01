@@ -1,6 +1,8 @@
--- | Like PartialSigs1Of2Where, but with two bindings without a type signature
--- and one with a type signature in the group. The shape of validateUTF8 in
--- Cabal-syntax's Distribution.Utils.Generic.
+-- | Like tests/terminate/pos/PartialSigs1Of2Where.hs, but with two bindings
+-- without a type signature and one with a type signature in the group. The
+-- shape of validateUTF8 in Cabal-syntax's Distribution.Utils.Generic.
+--
+-- This used to panic with "makeTermEnvs: no terminating expression for go".
 module PartialSigs1Of3Where (validate) where
 
 validate :: [Int] -> Maybe Int

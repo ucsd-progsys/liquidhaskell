@@ -1,6 +1,7 @@
 -- | The same as tests/terminate/pos/PartialSigs1Of3PolyWhere.hs with the
 -- three functions at the top level. Nothing but 'go' calls 'twoBytes' and it
--- is not exported.
+-- is not exported. This used to panic with "Termination expressions must be
+-- provided for all mutually recursive binders".
 module PartialSigs1Of3PolyTop (validate) where
 
 validate :: [Int] -> Maybe Int
