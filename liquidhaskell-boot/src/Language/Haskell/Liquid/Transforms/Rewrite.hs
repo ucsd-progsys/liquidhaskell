@@ -676,6 +676,9 @@ generalised type gets the source name. The desugarer keeps both. Below, @go0@
 stands for the monomorphic binder and @go@ for the other one. In Core the two
 have the same name and differ in their uniques.
 
+The parameter @off@ is an offset into the list. It plays no part in
+termination. The name is the one used in the tests listed below.
+
 The desugarer joins the two binders in one of three ways. Each way leaves the
 group with a member that is not a lambda, while its type is that of a function.
 The termination checker pairs the parameters in the type of a binder with the
@@ -696,9 +699,9 @@ verifies the rewritten bindings and GHC compiles the original ones.
 >   go = letrec go0 = \off xs -> ... go0 (off + 1) xs' ... more off xs' ...
 >         in go0
 
-Here @go0@ is the function as written, calling itself as @go0@. The outer @go@
-is a wrapper. It does no work of its own. It binds @go0@ and returns it, so
-that @more@ and the body of the outer @letrec@ have a @go@ to call.
+Here @go0@ has the body that the source gives @go@, with the recursive call
+going to @go0@. The outer @go@ is a wrapper. It binds @go0@ and returns it,
+so that @more@ and the body of the outer @letrec@ have a @go@ to call.
 'inlineLoopBreakerRhs' puts the body of @go0@ in place of the wrapper, with
 @go@ substituted for @go0@.
 
@@ -732,16 +735,16 @@ hand side of the group. Then it does the same for @step@.
 >   go = \off xs -> ... step (off + 1) xs' ... more off xs' ...
 >   step = \off xs -> ... go off xs ...
 
-The binder @go0@ goes away, so nothing outside the group may refer to it. Its
-internal name means that it is not visible outside the module. The variables
-free in the scope of the group are passed in so that an alias is left alone if
-that scope refers to @go0@. The scope can only refer to @go0@ when the alias
-is one written in the source, such as @more = go@, which this rewrite cannot
-tell from one that GHC made.
+The rewrite removes the binder @go0@, so nothing outside the group may refer
+to it. Its internal name means that it is not visible outside the module. The
+free variables of the code outside the group are passed in, so that an alias
+is left alone if that code refers to @go0@. That code can only refer to @go0@
+when the alias is one written in the source, such as @more = go@, which this
+rewrite cannot tell from one that GHC made.
 
-An alias that no member of the group calls is not a member of the group. It is
-a binding in the scope of the group, so the group has @step0@ and not @step@.
-'floatInAliasesAndSelectors' moves such aliases into the group first.
+An alias that no member of the group calls is not a member of the group. It
+has a binding of its own outside the group, so the group has @step0@ and not
+@step@. 'floatInAliasesAndSelectors' moves such aliases into the group first.
 
 3. A tuple, when several bindings have no signature and their types do have
 type variables or class constraints. If @go@ and @step@ took one more
@@ -767,10 +770,10 @@ gives each function the type and dictionary parameters of @ds@ and substitutes
 >   go = \@t u off xs -> ... step @t u (off + 1) xs' ... more off xs' ...
 >   step = \@t u off xs -> ... go @t u off xs ...
 
-The tuple @ds@ goes away, so nothing but the selectors may refer to it. As
-with an alias, a selector that no member of the group calls is a binding in
-the scope of the group, where it would count as another use of @ds@.
-'floatInAliasesAndSelectors' moves such selectors into the group first.
+The rewrite removes the tuple @ds@, so nothing but the selectors may refer to
+it. As with an alias, a selector that no member of the group calls has a
+binding of its own outside the group, where it would count as another use of
+@ds@. 'floatInAliasesAndSelectors' moves such selectors into the group first.
 
 GHC has no tuple with more than 64 components. For a group with more such
 bindings than that, it nests tuples, and each selector is a @case@ on the
