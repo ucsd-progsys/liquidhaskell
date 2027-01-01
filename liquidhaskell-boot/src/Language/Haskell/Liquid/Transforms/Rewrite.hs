@@ -344,8 +344,10 @@ inlineLoopBreakerTop = go []
   where
     go done [] = reverse done
     go done (b : bs) =
-      -- An alias or a selector of the group b may be among the bindings before
-      -- it, done, or among those after it, bs.
+      -- An alias or a selector of the group b is expected among the bindings
+      -- after it, bs. The desugarer ends with an occurrence analysis that puts
+      -- a binding after the ones it refers to. The bindings before it, done,
+      -- are searched as well so that this pass does not rely on that order.
       let (b', done') = floatInAliasesAndSelectors b done
           (b'', bs') = floatInAliasesAndSelectors b' bs
        in go (inlineLoopBreaker (bindsFreeVars (done' ++ bs')) b'' : done') bs'
