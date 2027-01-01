@@ -2688,6 +2688,7 @@ executable terminate-pos
                       Ackermann
                     , AliasLet
                     , AliasWhere
+                    , ArgSigsWhere
                     , AutoTerm
                     , Div
                     , Lexicographic
@@ -2720,6 +2721,7 @@ executable terminate-pos
                     , T1396_1
                     , T1403
                     , Term00
+                    , ViewPatternWhere
                     , WildcardSigsClassWhere
                     , WildcardSigsPolyWhere
                     , WildcardSigsWhere
