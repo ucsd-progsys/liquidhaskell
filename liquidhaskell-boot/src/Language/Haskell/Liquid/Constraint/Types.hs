@@ -225,6 +225,7 @@ data CGInfo = CGInfo
   , cgLits        :: !(F.SEnv F.Sort)                    -- ^ Global symbols in the refinement logic
   , cgConsts      :: !(F.SEnv F.Sort)                    -- ^ Distinct constant symbols in the refinement logic
   , cgADTs        :: ![F.DataDecl]                       -- ^ ADTs extracted from Haskell 'data' definitions
+  , cgCoADTs      :: ![F.CoDataDecl]                     -- ^ Codata declarations extracted from 'codata' annotations
   , tcheck        :: !Bool                               -- ^ Check Termination (?)
   , cgiTypeclass  :: !Bool                               -- ^ Enable typeclass support
   , pruneRefs     :: !Bool                               -- ^ prune unsorted refinements

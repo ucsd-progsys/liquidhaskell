@@ -328,6 +328,7 @@ data GhcSpecNames = SpNames
   , gsTconsP     :: ![TyConP]                     -- ^ Predicated Type-Constructors, e.g. see tests/pos/Map.hs
   , gsTcEmbeds   :: !(F.TCEmb TyCon)              -- ^ Embedding GHC Tycons into fixpoint sorts e.g. "embed Set as Set_set"
   , gsADTs       :: ![F.DataDecl]                 -- ^ ADTs extracted from Haskell 'data' definitions
+  , gsCoADTs     :: ![F.CoDataDecl]               -- ^ Codata declarations extracted from Haskell types marked 'codata'
   , gsTyconEnv   :: !TyConMap
   , gsDataConIds :: [Var]
   }

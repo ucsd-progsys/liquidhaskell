@@ -305,6 +305,7 @@ initCGI cfg info = CGInfo {
   , cgLits        = infoLits (gsMeas . gsData) (const True) info
   , cgConsts      = infoLits (gsMeas . gsData) notFn        info
   , cgADTs        = gsADTs nspc
+  , cgCoADTs      = gsCoADTs nspc
   , termExprs     = M.fromList [(v, es) | (v, _, es) <- gsTexprs (gsSig spc) ]
   , specLVars     = gsLvars (gsVars spc)
   , specLazy      = dictionaryVar `S.insert` gsLazy tspc
