@@ -539,7 +539,10 @@ removeRecAliases scopeFvs xes0 = go xes0
     removeAlias x y xes@(unzip -> (zs, es)) =
       let inScope = Ghc.mkInScopeSet . exprsFreeVars $ (Var <$> zs) ++ es
           subst = Ghc.extendIdSubst (Ghc.mkEmptySubst inScope) y (Var x)
-       in [ (if z == y then x else z, Ghc.substExpr subst e) | (z, e) <- xes, z /= x ]
+       in [ (if z == y then x else z, Ghc.substExpr subst e)
+          | (z, e) <- xes
+          , z /= x
+          ]
 
 -- | Removes the tuple that GHC leaves in a recursive group when it desugars
 -- several bindings without a type signature whose types have type variables
@@ -585,19 +588,30 @@ removeRecTuples scopeFvs xes0 = go xes0
       , not (t `elemVarSet` scopeFvs)
       -- In the group, only the selectors refer to t.
       , not (any (elemVarSet t . Ghc.exprFreeVars . snd) others)
-      = Just $ others ++ polyBinds as nrbinds monos [ (m, v) | (v, is) <- sels, Just m <- [lookup is ms] ]
+      = Just $ others ++ polyBinds as nrbinds monos
+          [ (m, v) | (v, is) <- sels, Just m <- [lookup is ms] ]
       | otherwise
       = Nothing
       where
-        sels = [ (v, is) | (v, e') <- xes, Just (_, scrut, is) <- [tupleSelector e'], (Var t', _) <- [collectArgs scrut], t' == t ]
+        sels =
+          [ (v, is)
+          | (v, e') <- xes
+          , Just (_, scrut, is) <- [tupleSelector e']
+          , (Var t', _) <- [collectArgs scrut]
+          , t' == t
+          ]
         others = [ xe | xe@(x, _) <- xes, x /= t, x `notElem` map fst sels ]
 
     polyBinds as nrbinds monos exports =
-      let poly m = fromMaybe (setVarType m (Ghc.exprType (mkLams as (Var m)))) (lookup m exports)
+      let poly m = fromMaybe
+            (setVarType m (Ghc.exprType (mkLams as (Var m))))
+            (lookup m exports)
           calls = [ (m, mkVarApps (Var (poly m)) as) | (m, _) <- monos ]
           inScope = Ghc.mkInScopeSet $ exprsFreeVars (snd <$> calls ++ monos)
           subst = Ghc.extendIdSubstList (Ghc.mkEmptySubst inScope) calls
-       in [ (poly m, mkLams as (mkLets nrbinds (Ghc.substExpr subst e))) | (m, e) <- monos ]
+       in [ (poly m, mkLams as (mkLets nrbinds (Ghc.substExpr subst e)))
+          | (m, e) <- monos
+          ]
 
 -- | If @e@ has the form
 --
