@@ -186,7 +186,7 @@ consCBSizedTys consBind γ xes
        let vs    = zipWith collectArgs' ts es
        is0      <- mapM makeDecrIndex (zip vars ts) >>= checkSameLens
        sameTys  <- checkEqTypes =<< mapM checkIndex (zip4 vars vs ts is0)
-       let hasIxs = and $ zipWith (\v -> maybe True (< length v)) vs is0
+       let hasIxs = and [ i < length v | (Just i, v) <- zip is0 vs ]
 
        -- The size function of a group is taken from the type of one decreasing
        -- parameter and applied to all of them, so a group whose parameters have
