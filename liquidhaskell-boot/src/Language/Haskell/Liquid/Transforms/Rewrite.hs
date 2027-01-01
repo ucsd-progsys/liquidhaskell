@@ -389,16 +389,16 @@ inlineLoopBreakers = go []
 -- > v = v0
 -- > end Rec }
 --
--- Afterwards 'inlineRecAliases' finds the alias in the group and removes it.
+-- Afterwards 'removeRecAliases' finds the alias in the group and removes it.
 -- If the alias had been left where it was, it would have counted as code
--- outside the group that refers to @v0@, and 'inlineRecAliases' would have
+-- outside the group that refers to @v0@, and 'removeRecAliases' would have
 -- left @v0@ alone. A binding that selects from a tuple that the group binds
--- is moved in the same way, so that 'inlineRecTuples' finds it in the group.
+-- is moved in the same way, so that 'removeRecTuples' finds it in the group.
 --
 -- The second argument is the bindings to look in for aliases and selectors.
 -- The result is a pair. Its first component is the group with those moved
 -- into it, and its second is the bindings that were not moved. An alias is
--- moved only if @v0@ has an internal name, as 'inlineRecAliases' would not
+-- moved only if @v0@ has an internal name, as 'removeRecAliases' would not
 -- remove it otherwise.
 floatInAliasesAndSelectors :: Bind Id -> [CoreBind] -> (Bind Id, [CoreBind])
 floatInAliasesAndSelectors (Rec xes) bs =
@@ -429,20 +429,20 @@ floatInAliasesAndSelectors b bs = (b, bs)
 --
 -- The same is done to each member of a recursive group that has this form.
 -- The tuples and the aliases that GHC leaves in such a group are removed too,
--- by 'inlineRecTuples' and 'inlineRecAliases'.
+-- by 'removeRecTuples' and 'removeRecAliases'.
 -- See Note [Bindings without a signature in recursive groups].
 --
 -- The first argument holds the free variables of the code outside the
 -- binding. It is used for a recursive group alone, where it is passed on to
--- 'inlineRecTuples' and 'inlineRecAliases'.
+-- 'removeRecTuples' and 'removeRecAliases'.
 inlineLoopBreaker :: VarSet -> Bind Id -> Bind Id
 inlineLoopBreaker _ (NonRec x e)
   | Just e' <- inlineLoopBreakerRhs x e
   = Rec [(x, e')]
 inlineLoopBreaker scopeFvs (Rec xes)
-  = Rec $ inlineRecAliases scopeFvs
+  = Rec $ removeRecAliases scopeFvs
       [ (x, fromMaybe e $ inlineLoopBreakerRhs x e)
-      | (x, e) <- inlineRecTuples scopeFvs xes
+      | (x, e) <- removeRecTuples scopeFvs xes
       ]
 inlineLoopBreaker _ b
   = b
@@ -510,8 +510,8 @@ inlineLoopBreakerRhs x e
 -- holds the free variables of the code outside the group, which must not
 -- include @v0@.
 -- See Note [Bindings without a signature in recursive groups].
-inlineRecAliases :: VarSet -> [(Id, CoreExpr)] -> [(Id, CoreExpr)]
-inlineRecAliases scopeFvs xes0 = go xes0
+removeRecAliases :: VarSet -> [(Id, CoreExpr)] -> [(Id, CoreExpr)]
+removeRecAliases scopeFvs xes0 = go xes0
   where
     go xes = case [ (x, y) | (x, e) <- xes, Just y <- [isVar e], isAlias xes x y ] of
       [] -> xes
@@ -565,8 +565,8 @@ inlineRecAliases scopeFvs xes0 = go xes0
 -- mention @t@, and the first argument holds the free variables of the code
 -- outside the group, which must not include @t@.
 -- See Note [Bindings without a signature in recursive groups].
-inlineRecTuples :: VarSet -> [(Id, CoreExpr)] -> [(Id, CoreExpr)]
-inlineRecTuples scopeFvs xes0 = go xes0
+removeRecTuples :: VarSet -> [(Id, CoreExpr)] -> [(Id, CoreExpr)]
+removeRecTuples scopeFvs xes0 = go xes0
   where
     go xes = maybe xes go (listToMaybe (mapMaybe (untuple xes) xes))
 
@@ -726,7 +726,7 @@ the group is
 >   go = go0
 >   step = step0
 
-'inlineRecAliases' takes one alias at a time. It drops the binding @go = go0@,
+'removeRecAliases' takes one alias at a time. It drops the binding @go = go0@,
 renames the binder @go0@ to @go@ and substitutes @go@ for @go0@ in every right
 hand side of the group. Then it does the same for @step@.
 
@@ -761,7 +761,7 @@ parameter, of any type @t@, the group would be
 >   step = \@t -> case ds @t of (_, y) -> y
 
 The monomorphic binders are local to the tuple @ds@, and @go@ and @step@ each
-select one component of it. 'inlineRecTuples' drops @ds@ and the selectors. It
+select one component of it. 'removeRecTuples' drops @ds@ and the selectors. It
 gives each function the type and dictionary parameters of @ds@ and substitutes
 @go \@t@ for @go0@ and @step \@t@ for @step0@.
 
