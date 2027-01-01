@@ -522,9 +522,16 @@ inlineLoopBreakerRhs x e
 removeRecAliases :: VarSet -> [(Id, CoreExpr)] -> [(Id, CoreExpr)]
 removeRecAliases scopeFvs xes0 = go xes0
   where
-    go xes = case [ (x, y) | (x, e) <- xes, Just y <- [isVar e], isRemovable xes x y ] of
+    go xes = case aliases of
       [] -> xes
       (x, y) : _ -> go (removeAlias x y xes)
+      where
+        aliases =
+          [ (x, y)
+          | (x, e) <- xes
+          , Just y <- [isVar e]
+          , isRemovable xes x y
+          ]
 
     -- Whether the binding @x = y@ can be removed and @y@ renamed to @x@.
     isRemovable xes x y =
