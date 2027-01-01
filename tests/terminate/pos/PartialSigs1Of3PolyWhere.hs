@@ -9,9 +9,9 @@
 -- > go = \@t -> case ds @t of (x, _) -> x
 -- > twoBytes = \@t -> case ds @t of (_, y) -> y
 --
--- where @go0@ and @twoBytes0@ stand for the functions as written. In Core
--- they are named @go@ and @twoBytes@, like the selectors, and differ from
--- them in their uniques.
+-- where @go0@ and @twoBytes0@ stand for the functions that the source
+-- defines. In Core they are named @go@ and @twoBytes@, like the selectors,
+-- and differ from them in their uniques.
 --
 -- This used to panic with "Termination expressions must be provided for all
 -- mutually recursive binders".
