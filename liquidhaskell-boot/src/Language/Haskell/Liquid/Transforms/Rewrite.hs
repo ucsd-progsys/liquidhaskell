@@ -818,6 +818,7 @@ See tests:
 * tests/terminate/pos/PartialSigs1Of3PolyTop.hs
 * tests/terminate/pos/PartialSigs1Of66PolyWhere.hs
 * tests/terminate/pos/AliasWhere.hs
+* tests/terminate/pos/AliasLet.hs
 * tests/terminate/neg/AliasUsedOutsideWhere.hs
 -}
 

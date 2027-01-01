@@ -2686,6 +2686,7 @@ executable terminate-pos
 
     other-modules:
                       Ackermann
+                    , AliasLet
                     , AliasWhere
                     , AutoTerm
                     , Div
