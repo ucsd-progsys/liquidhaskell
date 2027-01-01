@@ -2313,6 +2313,16 @@ executable basic-neg
                     , AssmRefl02
                     , AssmRefl03
                     , AssmRefl04
+                    , CoDataAppTy
+                    , CoDataContra
+                    , CoDataExistential
+                    , CoDataGADT
+                    , CoDataHO
+                    , CoDataNoSizeMetric
+                    , CoDataNonRegular
+                    , CoDataOpaque
+                    , CoDataRecWrapper
+                    , CoDataUnresolved
                     , DuplicateSpecs
                     , HGetBuf
                     , Inc01
@@ -2362,6 +2372,12 @@ executable basic-pos
                     , AssmRefl03
                     , AssmRefl04
                     , AssmReflFilter
+                    , CoData00
+                    , CoDataImport
+                    , CoDataImportLib
+                    , CoDataImportMid
+                    , CoDataImportTransitive
+                    , CoDataWrapper
                     , DeadBind00
                     , DivProps
                     , Float
@@ -2371,6 +2387,7 @@ executable basic-pos
                     , Inc02
                     , Inc03
                     , Inc03Lib
+                    , InductiveStructTerm
                     , Inc04
                     , Infer00
                     , List00

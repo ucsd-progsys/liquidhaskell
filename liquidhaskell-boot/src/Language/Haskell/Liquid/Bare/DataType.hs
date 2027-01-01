@@ -12,6 +12,8 @@ module Language.Haskell.Liquid.Bare.DataType
 
   -- * Constructors
   , makeDataDecls
+  , makeCoDataDecls
+  , makeCoDataDecl
   , makeConTypes
   , makeConTypes''
   , liftedClassOf
@@ -230,6 +232,195 @@ makeDataDecls tce name tds ds = (mkDiagnostics warns [], okDecs)
     decs             = [ makeFDataDecls tce tc dd ctors | (tc, (dd, ctors)) <- okTcs]
     (okDecs,badDecs) = checkRegularData decs
 
+makeCoDataDecls :: F.TCEmb Ghc.TyCon -> ModName
+                -> [(ModName, Ghc.TyCon, DataPropDecl)]
+                -> [Located DataConP]
+                -> [F.Located LHName]
+                -> (Diagnostics, [F.CoDataDecl])
+makeCoDataDecls tce name tds ds coNames = (mkDiagnostics [] allErrs, okDecs')
+  where
+    coSymSet         = S.fromList (lhNameToResolvedSymbol . F.val <$> coNames)
+    coTds            = [ td | td@(_, tc, _) <- tds, S.member (F.symbol tc) coSymSet ]
+    tds'             = resolveTyCons name coTds
+    tcDds            = filter ((/= Ghc.listTyCon) . fst)
+                     $ groupDataCons tds' ds
+    matchedSyms      = S.fromList [ F.symbol tc | (tc, _) <- tcDds ]
+    unmatchedErrs    =
+      [ mkErrUnresolvedCoData n
+      | n <- coNames
+      , not (S.member (lhNameToResolvedSymbol (F.val n)) matchedSyms)
+      ]
+    (okTcs, badTcs)  = L.partition isVanillaTc tcDds
+    nonVanillaErrs   =
+      [ mkErrNonVanillaCoData (dataNameSymbol (tycName (fst (fst (snd t)))))
+      | t <- badTcs
+      ]
+    decs             = [ makeCoDataDecl tce tc (fst dd) ctors | (tc, (dd, ctors)) <- okTcs ]
+    negResults       =
+      [ (tc, errs)
+      | (tc, (dd, ctors)) <- okTcs
+      , let errs = checkIndirectNegativeCoData tc (fst dd) (fst <$> ctors)
+      ]
+    negErrs          = concatMap snd negResults
+    negBadSyms       = S.fromList [ F.symbol tc | (tc, errs) <- negResults, not (null errs) ]
+    (okDecs, valErrs) = validateCoDataDecls decs
+    okDecs'          = [ d | d <- okDecs, not (S.member (F.symbol (F.cddTyCon d)) negBadSyms) ]
+    allErrs          = unmatchedErrs ++ nonVanillaErrs ++ negErrs ++ valErrs
+
+mkErrUnresolvedCoData :: F.Located LHName -> Error
+mkErrUnresolvedCoData n =
+  ErrBadData (GM.fSrcSpan n) (pprint (F.val n))
+    "codata declaration does not match a known datatype declaration"
+
+mkErrNonVanillaCoData :: F.Located LHName -> Error
+mkErrNonVanillaCoData n =
+  ErrBadData (GM.fSrcSpan n) (pprint (F.val n))
+    "Unsupported non-vanilla codata declaration"
+
+data PosCheckResult
+  = PosSafe
+  | PosUnknown
+  | PosNegative
+  deriving (Eq, Show)
+
+combinePos :: PosCheckResult -> PosCheckResult -> PosCheckResult
+combinePos PosNegative _           = PosNegative
+combinePos _           PosNegative = PosNegative
+combinePos PosUnknown  _           = PosUnknown
+combinePos _           PosUnknown  = PosUnknown
+combinePos PosSafe     PosSafe     = PosSafe
+
+-- | Detect indirect negative (contravariant) or unresolved (opaque / type-family /
+--   cyclic wrapper) recursive occurrences of a codata type constructor wrapped
+--   inside another type constructor.
+checkIndirectNegativeCoData :: Ghc.TyCon -> DataDecl -> [Ghc.DataCon] -> [Error]
+checkIndirectNegativeCoData targetTc dd ctors =
+  case foldr combinePos PosSafe (checkTy S.empty True <$> fldTys) of
+    PosSafe -> []
+    PosNegative ->
+      [ ErrBadData (GM.fSrcSpan (dataNameSymbol (tycName dd))) (pprint (F.symbol targetTc))
+          "Unsupported negative (contravariant) recursive occurrence in codata declaration"
+      ]
+    PosUnknown ->
+      [ ErrBadData (GM.fSrcSpan (dataNameSymbol (tycName dd))) (pprint (F.symbol targetTc))
+          "Unresolved recursive occurrence through opaque, type-family, or cyclic wrapper in codata declaration"
+      ]
+  where
+    fldTys = [ Ghc.irrelevantMult t | dc <- ctors, t <- Ghc.dataConOrigArgTys dc ]
+
+    mentionsTarget :: Ghc.Type -> Bool
+    mentionsTarget ty0
+      | Just (_, _, arg, res) <- Ghc.splitFunTy_maybe ty =
+          mentionsTarget arg || mentionsTarget res
+      | Just (tc, args) <- Ghc.splitTyConApp_maybe ty =
+          tc == targetTc || any mentionsTarget args
+      | Ghc.AppTy fun arg <- ty =
+          mentionsTarget fun || mentionsTarget arg
+      | Ghc.ForAllTy _ body <- ty =
+          mentionsTarget body
+      | Ghc.CastTy inner _ <- ty =
+          mentionsTarget inner
+      | otherwise = False
+      where
+        ty = Ghc.expandTypeSynonyms ty0
+
+    checkTy :: S.HashSet F.Symbol -> Bool -> Ghc.Type -> PosCheckResult
+    checkTy visited polarity ty0
+      | Just (_, _, arg, res) <- Ghc.splitFunTy_maybe ty =
+          combinePos
+            (checkTy visited (not polarity) arg)
+            (checkTy visited polarity res)
+      | Just (tc, args) <- Ghc.splitTyConApp_maybe ty =
+          if tc == targetTc
+            then
+              let here = if polarity then PosSafe else PosNegative
+              in foldr combinePos here (checkTy visited polarity <$> args)
+            else
+              let tcSym = F.symbol tc
+              in if S.member tcSym visited
+                   then if any mentionsTarget args then PosUnknown else PosSafe
+                   else
+                     case Ghc.tyConDataCons_maybe tc of
+                       Nothing ->
+                         if any mentionsTarget args then PosUnknown else PosSafe
+                       Just dcs ->
+                         let tvs   = Ghc.tyConTyVars tc
+                             subst = if length tvs == length args
+                                       then Just (Ghc.zipTvSubst tvs args)
+                                       else Nothing
+                             visited' = S.insert tcSym visited
+                             instTys dc =
+                               case subst of
+                                 Just s  -> Ghc.substTy s . Ghc.irrelevantMult <$> Ghc.dataConOrigArgTys dc
+                                 Nothing -> Ghc.irrelevantMult <$> Ghc.dataConOrigArgTys dc
+                         in case subst of
+                              Nothing | any mentionsTarget args -> PosUnknown
+                              _ -> foldr combinePos PosSafe (checkTy visited' polarity <$> concatMap instTys dcs)
+      | Ghc.AppTy fun arg <- ty =
+          if mentionsTarget fun || mentionsTarget arg
+            then PosUnknown
+            else PosSafe
+      | Ghc.ForAllTy _ body <- ty =
+          checkTy visited polarity body
+      | Ghc.CastTy inner _ <- ty =
+          checkTy visited polarity inner
+      | otherwise = PosSafe
+      where
+        ty = Ghc.expandTypeSynonyms ty0
+
+validateCoDataDecls :: [F.CoDataDecl] -> ([F.CoDataDecl], [Error])
+validateCoDataDecls ds = (okDs, errs)
+  where
+    (okDs, errLists) = L.foldr step ([], []) ds
+    errs             = concat errLists
+    step d (oks, es) =
+      let dErrs = validateCoDataDecl d
+      in if null dErrs
+           then (d : oks, es)
+           else (oks, dErrs : es)
+
+validateCoDataDecl :: F.CoDataDecl -> [Error]
+validateCoDataDecl d = hoErrs ++ regErrs
+  where
+    tcSym   = F.symbol (F.cddTyCon d)
+    arity   = F.cddVars d
+    allFlds = [ fld | ctor <- F.cddCtors d, fld <- F.dcFields ctor ]
+    hoErrs  =
+      [ ErrBadData (GM.fSrcSpan (F.dfName fld)) (pprint tcSym)
+          ("Unsupported higher-order field in codata declaration:" <+> pprint (F.symbol fld))
+      | fld <- allFlds
+      , sortHasFunction (F.dfSort fld)
+      ]
+    regErrs =
+      [ ErrBadData (GM.fSrcSpan d) (pprint tcSym)
+          ("Non-regular recursive occurrence in codata declaration:" <+> pprint (F.symbol fld))
+      | fld <- allFlds
+      , not (isRegularCoDataSort tcSym arity (F.dfSort fld))
+      ]
+
+sortHasFunction :: F.Sort -> Bool
+sortHasFunction (F.FFunc _ _) = True
+sortHasFunction (F.FAbs _ s)  = sortHasFunction s
+sortHasFunction (F.FApp a b)  = sortHasFunction a || sortHasFunction b
+sortHasFunction _             = False
+
+isRegularCoDataSort :: F.Symbol -> Int -> F.Sort -> Bool
+isRegularCoDataSort tcSym arity = go
+  where
+    expected = [ F.FVar i | i <- [0 .. arity - 1] ]
+    go s@(F.FApp _ _) =
+      case F.unFApp s of
+        (headS : args) ->
+          case headS of
+            F.FTC c | F.symbol c == tcSym -> args == expected && all go args
+            _                             -> go headS && all go args
+        [] -> True
+    go (F.FTC c)
+      | F.symbol c == tcSym = arity == 0
+    go (F.FAbs _ s)    = go s
+    go (F.FFunc a b)   = go a && go b
+    go _               = True
+
 isVanillaTc :: (a, (b, [(Ghc.DataCon, c)])) -> Bool
 isVanillaTc (_, (_, ctors)) = all (Ghc.isVanillaDataCon . fst) ctors
 
@@ -324,6 +515,17 @@ makeDataDecl tce tc dd ctors
       { F.ddTyCon = ftc
       , F.ddVars  = length                $  GM.tyConTyVarsDef tc
       , F.ddCtors = makeDataCtor tce ftc <$> ctors
+      }
+  where
+    ftc = F.symbolFTycon (tyConLocSymbol tc dd)
+
+makeCoDataDecl :: F.TCEmb Ghc.TyCon -> Ghc.TyCon -> DataDecl -> [(Ghc.DataCon, DataConP)]
+               -> F.CoDataDecl
+makeCoDataDecl tce tc dd ctors
+  = F.CoDDecl
+      { F.cddTyCon = ftc
+      , F.cddVars  = length                $  GM.tyConTyVarsDef tc
+      , F.cddCtors = makeDataCtor tce ftc <$> ctors
       }
   where
     ftc = F.symbolFTycon (tyConLocSymbol tc dd)

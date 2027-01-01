@@ -4,6 +4,8 @@
 
 module Language.Haskell.Liquid.Constraint.ToFixpoint
   ( cgInfoFInfo
+  , cgInfoFInfoWithCoData
+  , targetFInfoWithCoData
   , fixConfig
   , refinementEQs
   , canRewrite
@@ -70,6 +72,12 @@ fixConfig tgt cfg = FC.defConfig
 
 cgInfoFInfo :: TargetInfo -> CGInfo -> IO (F.FInfo Cinfo)
 cgInfoFInfo info cgi = return (targetFInfo info cgi)
+
+cgInfoFInfoWithCoData :: TargetInfo -> CGInfo -> IO (F.FInfoWithCoData Cinfo)
+cgInfoFInfoWithCoData info cgi = return (targetFInfoWithCoData info cgi)
+
+targetFInfoWithCoData :: TargetInfo -> CGInfo -> F.FInfoWithCoData Cinfo
+targetFInfoWithCoData info cgi = F.GInfoWithCoData (targetFInfo info cgi) (cgCoADTs cgi)
 
 targetFInfo :: TargetInfo -> CGInfo -> F.FInfo Cinfo
 targetFInfo info cgi = mappend (mempty { F.ae = ax, F.lrws = localRewrites cgi }) fi

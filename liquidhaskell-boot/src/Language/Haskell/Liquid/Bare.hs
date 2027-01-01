@@ -1629,6 +1629,7 @@ makeSpecName tycEnv measEnv dataConIds = SpNames
   -- , gsLits = mempty                                              -- TODO-REBARE, redundant with gsMeas
   , gsTcEmbeds = Bare.tcEmbs     tycEnv
   , gsADTs     = Bare.tcAdts     tycEnv
+  , gsCoADTs   = Bare.tcCoAdts   tycEnv
   , gsTyconEnv = Bare.tcTyConMap tycEnv
   , gsDataConIds = dataConIds
   }
@@ -1645,7 +1646,7 @@ makeSpecName tycEnv measEnv dataConIds = SpNames
 makeTycEnv0 :: Config -> ModName -> Bare.Env -> TCEmb Ghc.TyCon -> Ms.BareSpec -> Bare.ModSpecs
            -> (Diagnostics,  [Located DataConP], Bare.TycEnv)
 -------------------------------------------------------------------------------------------
-makeTycEnv0 cfg myName env embs mySpec iSpecs = (diag0 <> diag1 <> diag2, datacons, Bare.TycEnv
+makeTycEnv0 cfg myName env embs mySpec iSpecs = (diag0 <> diag1 <> diag1c <> diag2, datacons, Bare.TycEnv
   { tcTyCons      = tycons
   , tcDataCons    = mempty -- val <$> datacons
     -- See the documentation of @addOpaqueReflMeas@. The selectors here are only
@@ -1655,6 +1656,7 @@ makeTycEnv0 cfg myName env embs mySpec iSpecs = (diag0 <> diag1 <> diag2, dataco
   , tcSelVars     = mempty -- recSelectors
   , tcTyConMap    = tyi
   , tcAdts        = adts
+  , tcCoAdts      = coAdts
   , tcDataConMap  = dm
   , tcEmbs        = embs
   , tcName        = myName
@@ -1671,7 +1673,11 @@ makeTycEnv0 cfg myName env embs mySpec iSpecs = (diag0 <> diag1 <> diag2, dataco
     datacons      = Bare.makePluggedDataCon (typeclass cfg) embs tyi <$> (checkedDcs ++ wiredDataCons)
     checkedDcs    = Bare.checkDataConAbsRefArity embs tyi <$> concat dcs
     tds           = [(name, tcpCon tcp, dd) | (name, tcp, Just dd) <- tcDds]
-    (diag1, adts) = Bare.makeDataDecls embs myName tds       datacons
+    coNames       = [ n | (_, sp) <- specs, (n, _) <- Ms.codataTypes sp ]
+    coSymSet      = S.fromList (lhNameToResolvedSymbol . F.val <$> coNames)
+    (dataTds, coDataTds) = L.partition (\(_, tc, _) -> not (S.member (F.symbol tc) coSymSet)) tds
+    (diag1, adts) = Bare.makeDataDecls embs myName dataTds datacons
+    (diag1c, coAdts) = Bare.makeCoDataDecls embs myName coDataTds datacons coNames
     -- Only the data constructors declared in this module are checked, the
     -- ones from other modules were checked when those were compiled.
     diag2

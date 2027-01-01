@@ -135,6 +135,7 @@ data TycEnv = TycEnv
   , tcSelVars     :: ![(Ghc.Var, LocSpecType)]
   , tcTyConMap    :: !RT.TyConMap
   , tcAdts        :: ![F.DataDecl]
+  , tcCoAdts      :: ![F.CoDataDecl]
   , tcDataConMap  :: !DataConMap
   , tcEmbs        :: !(F.TCEmb Ghc.TyCon)
   , tcName        :: !ModName
