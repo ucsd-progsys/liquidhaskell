@@ -2720,6 +2720,9 @@ executable terminate-pos
                     , T1396_1
                     , T1403
                     , Term00
+                    , WildcardSigsClassWhere
+                    , WildcardSigsPolyWhere
+                    , WildcardSigsWhere
 
     build-depends:    base
                     , liquid-prelude
