@@ -416,7 +416,7 @@ floatInAliasesAndSelectors (Rec xes) bs =
     isSelector _ = False
 floatInAliasesAndSelectors b bs = (b, bs)
 
--- | Changes top level bindings of the form
+-- | Changes bindings of the form
 --
 -- > v = \x1...xn ->
 -- >   letrec v0 = \y0...ym -> e0
