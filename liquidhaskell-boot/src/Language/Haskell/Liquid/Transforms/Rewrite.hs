@@ -825,6 +825,9 @@ See tests:
 * tests/terminate/pos/WildcardSigsClassWhere.hs
 * tests/terminate/pos/ArgSigsWhere.hs
 * tests/terminate/pos/ViewPatternWhere.hs
+* tests/terminate/pos/FunArgWhere.hs
+* tests/terminate/neg/FunArgWhere.hs
+* tests/terminate/pos/FunResultWhere.hs
 * tests/terminate/neg/PartialSigs1Of3PolyWhere.hs
 * tests/terminate/pos/PartialSigs1Of66PolyWhere.hs
 * tests/terminate/pos/AliasWhere.hs

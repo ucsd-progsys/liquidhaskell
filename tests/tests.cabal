@@ -2691,6 +2691,8 @@ executable terminate-pos
                     , ArgSigsWhere
                     , AutoTerm
                     , Div
+                    , FunArgWhere
+                    , FunResultWhere
                     , Lexicographic
                     , List00
                     , List00_local
@@ -2748,6 +2750,7 @@ executable terminate-neg
                     , AutoTerm
                     , Div
                     , Even
+                    , FunArgWhere
                     , PartialSigs1Of2Let
                     , PartialSigs1Of2Where
                     , PartialSigs1Of3PolyWhere
