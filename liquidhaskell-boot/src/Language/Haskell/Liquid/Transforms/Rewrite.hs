@@ -350,10 +350,56 @@ inlineLoopBreakers = go []
     bindsFreeVars bs =
       foldr (\e fvs -> Ghc.exprFreeVars e `unionVarSet` fvs) emptyVarSet (concatMap rhssOfBind bs)
 
--- | Moves into a recursive group the bindings, out of the given ones, that
--- are an alias of a member of the group with an internal name, or that select
--- from a tuple that the group binds. An alias or a selector is outside the
--- group when no member of the group uses it.
+-- | Moves aliases, and bindings that select a component of a tuple (GHC
+-- calls these tuple selectors), into the recursive group that they refer to.
+-- In the following, @v@ is an alias of @v0@. No binding of the group refers
+-- to @v@, so @v@ is not in the group. It has a @let@ of its own after the
+-- group, and @e@ is the code that follows.
+--
+-- > letrec
+-- >   v0 = e0
+-- >   w = e1
+-- > in let v = v0 in e
+--
+-- becomes
+--
+-- > letrec
+-- >   v0 = e0
+-- >   w = e1
+-- >   v = v0
+-- > in e
+--
+-- At the top level there is no @in@. The group and the alias are two of the
+-- bindings of the module, and the alias may come before or after the group.
+-- GHC prints a recursive group at the top level between @Rec {@ and
+-- @end Rec }@.
+--
+-- > Rec {
+-- > v0 = e0
+-- > w = e1
+-- > end Rec }
+-- >
+-- > v = v0
+--
+-- becomes
+--
+-- > Rec {
+-- > v0 = e0
+-- > w = e1
+-- > v = v0
+-- > end Rec }
+--
+-- Afterwards 'inlineRecAliases' finds the alias in the group and removes it.
+-- If the alias had been left where it was, it would have counted as code
+-- outside the group that refers to @v0@, and 'inlineRecAliases' would have
+-- left @v0@ alone. A binding that selects from a tuple that the group binds
+-- is moved in the same way, so that 'inlineRecTuples' finds it in the group.
+--
+-- The second argument is the bindings to look in for aliases and selectors.
+-- The result is a pair. Its first component is the group with those moved
+-- into it, and its second is the bindings that were not moved. An alias is
+-- moved only if @v0@ has an internal name, as 'inlineRecAliases' would not
+-- remove it otherwise.
 floatInAliasesAndSelectors :: Bind Id -> [CoreBind] -> (Bind Id, [CoreBind])
 floatInAliasesAndSelectors (Rec xes) bs =
   (Rec (xes ++ flattenBinds outer), rest)
