@@ -815,7 +815,11 @@ See tests:
 * tests/terminate/pos/PartialSigs1Of3Where.hs
 * tests/terminate/pos/PartialSigs1Of3Top.hs
 * tests/terminate/pos/PartialSigs1Of3PolyWhere.hs
+* tests/terminate/pos/PartialSigs1Of3PolyWhereBothUsed.hs
+* tests/terminate/pos/PartialSigs1Of3PolyLet.hs
 * tests/terminate/pos/PartialSigs1Of3PolyTop.hs
+* tests/terminate/pos/PartialSigs1Of3PolyTopExported.hs
+* tests/terminate/neg/PartialSigs1Of3PolyWhere.hs
 * tests/terminate/pos/PartialSigs1Of66PolyWhere.hs
 * tests/terminate/pos/AliasWhere.hs
 * tests/terminate/pos/AliasLet.hs

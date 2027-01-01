@@ -2704,8 +2704,11 @@ executable terminate-pos
                     , PartialSigs1Of2Let
                     , PartialSigs1Of2Top
                     , PartialSigs1Of2Where
+                    , PartialSigs1Of3PolyLet
                     , PartialSigs1Of3PolyTop
+                    , PartialSigs1Of3PolyTopExported
                     , PartialSigs1Of3PolyWhere
+                    , PartialSigs1Of3PolyWhereBothUsed
                     , PartialSigs1Of3Top
                     , PartialSigs1Of3Where
                     , PartialSigs1Of66PolyWhere
@@ -2741,6 +2744,7 @@ executable terminate-neg
                     , Even
                     , PartialSigs1Of2Let
                     , PartialSigs1Of2Where
+                    , PartialSigs1Of3PolyWhere
                     , Qsloop
                     , Rename
                     , Sum
