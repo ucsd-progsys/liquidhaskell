@@ -6,6 +6,7 @@
 {-# LANGUAGE TupleSections             #-}
 {-# LANGUAGE UndecidableInstances      #-}
 {-# LANGUAGE FlexibleContexts          #-}
+{-# LANGUAGE ViewPatterns              #-}
 
 {-# OPTIONS_GHC -Wno-incomplete-uni-patterns #-}
 
@@ -347,8 +348,11 @@ inlineLoopBreakerTop = go []
           (b'', bs') = floatInAliasesAndSelectors b' bs
        in go (inlineLoopBreaker (bindsFreeVars (done' ++ bs')) b'' : done') bs'
 
-    bindsFreeVars bs =
-      foldr (\e fvs -> Ghc.exprFreeVars e `unionVarSet` fvs) emptyVarSet (concatMap rhssOfBind bs)
+    bindsFreeVars = exprsFreeVars . concatMap rhssOfBind
+
+-- | The free variables of all of the expressions.
+exprsFreeVars :: [CoreExpr] -> VarSet
+exprsFreeVars = foldr (unionVarSet . Ghc.exprFreeVars) emptyVarSet
 
 -- | Moves aliases, and bindings that select a component of a tuple (GHC
 -- calls these tuple selectors), into the recursive group that they refer to.
@@ -527,9 +531,8 @@ removeRecAliases scopeFvs xes0 = go xes0
       -- The code outside the group does not refer to y.
       && not (y `elemVarSet` scopeFvs)
 
-    removeAlias x y xes =
-      let inScope = Ghc.mkInScopeSet $
-            foldr (\(z, e) fvs -> Ghc.exprFreeVars (Var z) `unionVarSet` Ghc.exprFreeVars e `unionVarSet` fvs) emptyVarSet xes
+    removeAlias x y xes@(unzip -> (zs, es)) =
+      let inScope = Ghc.mkInScopeSet . exprsFreeVars $ (Var <$> zs) ++ es
           subst = Ghc.extendIdSubst (Ghc.mkEmptySubst inScope) y (Var x)
        in [ (if z == y then x else z, Ghc.substExpr subst e) | (z, e) <- xes, z /= x ]
 
@@ -587,8 +590,7 @@ removeRecTuples scopeFvs xes0 = go xes0
     polyBinds as nrbinds monos exports =
       let poly m = fromMaybe (setVarType m (Ghc.exprType (mkLams as (Var m)))) (lookup m exports)
           calls = [ (m, mkVarApps (Var (poly m)) as) | (m, _) <- monos ]
-          inScope = Ghc.mkInScopeSet $
-            foldr (\(_, e) fvs -> Ghc.exprFreeVars e `unionVarSet` fvs) emptyVarSet (calls ++ monos)
+          inScope = Ghc.mkInScopeSet $ exprsFreeVars (snd <$> calls ++ monos)
           subst = Ghc.extendIdSubstList (Ghc.mkEmptySubst inScope) calls
        in [ (poly m, mkLams as (mkLets nrbinds (Ghc.substExpr subst e))) | (m, e) <- monos ]
 
