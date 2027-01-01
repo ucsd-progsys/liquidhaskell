@@ -344,6 +344,8 @@ inlineLoopBreakerTop = go []
   where
     go done [] = reverse done
     go done (b : bs) =
+      -- An alias or a selector of the group b may be among the bindings before
+      -- it, done, or among those after it, bs.
       let (b', done') = floatInAliasesAndSelectors b done
           (b'', bs') = floatInAliasesAndSelectors b' bs
        in go (inlineLoopBreaker (bindsFreeVars (done' ++ bs')) b'' : done') bs'
@@ -399,12 +401,13 @@ exprsFreeVars = foldr (unionVarSet . Ghc.exprFreeVars) emptyVarSet
 -- left @v0@ alone. A binding that selects from a tuple that the group binds
 -- is moved in the same way, so that 'removeRecTuples' finds it in the group.
 --
--- The second argument is the bindings to look in for aliases and selectors.
--- The result is a pair. Its first component is the group with those moved
--- into it, and its second is the bindings that were not moved. An alias is
--- moved only if @v0@ has an internal name, as 'removeRecAliases' would not
--- remove it otherwise.
-floatInAliasesAndSelectors :: Bind Id -> [CoreBind] -> (Bind Id, [CoreBind])
+-- An alias is moved only if @v0@ has an internal name, as 'removeRecAliases'
+-- would not remove it otherwise.
+floatInAliasesAndSelectors
+  :: Bind Id -- ^ The recursive group. Any other binding is returned as it is.
+  -> [CoreBind] -- ^ The bindings to look in for aliases and selectors.
+  -> (Bind Id, [CoreBind])
+  -- ^ The group with those moved into it, and the bindings that were not moved.
 floatInAliasesAndSelectors (Rec xes) bs =
   (Rec (xes ++ flattenBinds outer), rest)
   where
