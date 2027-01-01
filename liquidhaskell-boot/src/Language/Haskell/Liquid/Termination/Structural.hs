@@ -8,6 +8,7 @@ import Language.Haskell.Liquid.Types.Errors
 import Language.Haskell.Liquid.Types.Specs
 import Language.Haskell.Liquid.GHC.Misc (showPpr)
 import Language.Haskell.Liquid.UX.Config
+import qualified Language.Fixpoint.Types as F
 import Liquid.GHC.API  as GHC hiding ( showPpr
                                                       , Env
                                                       , text
@@ -28,18 +29,19 @@ terminationVars :: TargetInfo -> [Var]
 terminationVars info = failingBinds info >>= allLetBoundVars
 
 failingBinds :: TargetInfo -> [CoreBind]
-failingBinds info = filter (hasErrors . checkBind) structBinds
+failingBinds info = filter (hasErrors . checkBind coDataSyms) structBinds
   where
     structCheckWholeProgram = structuralTerm info
     program = giCbs . giSrc $ info
     structFuns = gsStTerm . gsTerm . giSpec $ info
+    coDataSyms = HS.fromList [ F.symbol (F.cddTyCon d) | d <- gsCoADTs (gsName (giSpec info)) ]
     structBinds
       | structCheckWholeProgram = program
       | otherwise = findStructBinds structFuns program
 
-checkBind :: CoreBind -> Result ()
-checkBind bind = do
-  srcCallInfo <- getCallInfoBind emptyEnv bind
+checkBind :: HashSet F.Symbol -> CoreBind -> Result ()
+checkBind coDataSyms bind = do
+  srcCallInfo <- getCallInfoBind (emptyEnv coDataSyms) bind
   let structCallInfo = fmap toStructCall <$> srcCallInfo
   fold $ mapWithFun structDecreasing structCallInfo
 
@@ -117,6 +119,7 @@ data Env = Env
   { envCurrentFun :: Maybe Var
   , envCurrentArgs :: [CoreArg]
   , envCheckedFuns :: [Fun]
+  , envCoData :: HashSet F.Symbol
   }
 
 data Fun = Fun
@@ -129,11 +132,12 @@ data Param = Param
   , paramSubterms :: VarSet
   } deriving (Eq)
 
-emptyEnv :: Env
-emptyEnv = Env
+emptyEnv :: HashSet F.Symbol -> Env
+emptyEnv coDataSyms = Env
   { envCurrentFun = Nothing
   , envCurrentArgs = []
   , envCheckedFuns = []
+  , envCoData = coDataSyms
   }
 
 mkFun :: Var -> Fun
@@ -266,8 +270,12 @@ getCallInfoExpr env = \case
 
   Case (toVar -> Just var) bndr _ alts -> foldMap getCallInfoAlt alts
     where
-      getCallInfoAlt (Alt _ subterms body) = getCallInfoExpr (branchEnv subterms) body
-      branchEnv subterms = addSubterms var subterms . addSynonym var bndr $ env
+      -- Do not treat fields extracted from a codata scrutinee as structurally
+      -- smaller subterms: codata has no inductive well-foundedness assumption.
+      getCallInfoAlt (Alt con subterms body) = getCallInfoExpr (branchEnv con subterms) body
+      branchEnv con subterms
+        | isCoDataScrut env var con = addSynonym var bndr env
+        | otherwise                 = addSubterms var subterms . addSynonym var bndr $ env
 
   Case scrut _ _ alts -> getCallInfoExpr env scrut <> foldMap getCallInfoAlt alts
     where
@@ -280,6 +288,21 @@ getCallInfoExpr env = \case
   Lit{} -> pure mempty
   Coercion{} -> pure mempty
   Type{} -> pure mempty
+
+isCoDataScrut :: Env -> Var -> AltCon -> Bool
+isCoDataScrut env var con
+  | HS.null (envCoData env) = False
+  | otherwise =
+      isCoDataType (envCoData env) (varType var)
+        || case con of
+             DataAlt dc -> F.symbol (GHC.dataConTyCon dc) `HS.member` envCoData env
+             _          -> False
+
+isCoDataType :: HashSet F.Symbol -> Type -> Bool
+isCoDataType coSyms ty =
+  case GHC.splitTyConApp_maybe (GHC.expandTypeSynonyms ty) of
+    Just (tc, _) -> F.symbol tc `HS.member` coSyms
+    Nothing      -> False
 
 getCallInfoBind :: Env -> CoreBind -> Result (FunInfo [SrcCall])
 getCallInfoBind env = \case

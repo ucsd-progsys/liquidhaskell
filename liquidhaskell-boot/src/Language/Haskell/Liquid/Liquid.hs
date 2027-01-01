@@ -134,9 +134,10 @@ pprintMany xs = vcat [ F.pprint x $+$ text " " | x <- xs ]
 
 solveCs :: Config -> FilePath -> CGInfo -> TargetInfo -> Maybe [String] -> IO (Output Doc, AnnInfo SpecType)
 solveCs cfg tgt cgi info names = do
-  finfo            <- cgInfoFInfo info cgi
+  finfoW           <- cgInfoFInfoWithCoData info cgi
+  let finfo         = F.baseGInfo finfoW
   let fcfg          = fixConfig tgt cfg
-  F.Result {resStatus=r0, resSolution=solCuts, resNonCutsSolution=solNonCuts} <- solve fcfg finfo
+  F.Result {resStatus=r0, resSolution=solCuts, resNonCutsSolution=solNonCuts} <- solveWithCoData fcfg finfoW
   let sol           = HashMap.union (HashMap.map F.Delayed solCuts) solNonCuts
   let failBs        = gsFail $ gsTerm $ giSpec info
   let (r,rf)        = splitFails (S.map val failBs) r0
