@@ -732,8 +732,9 @@ work if the rewritten bindings were run. They never are. LiquidHaskell
 verifies the rewritten bindings and GHC compiles the original ones.
 
 The Core shown here is what the plugin desugars, which can differ from the
-output of @ghc -ddump-ds@. Before desugaring, the plugin marks every binder
-from the source as exported and NOINLINE, in
+output of @ghc -ddump-ds@. Before desugaring, the plugin sets the exported
+flag, which keeps a binding alive, and NOINLINE on every binder from the
+source, local ones included, in
 'Liquid.GHC.API.Extra.addNoInlinePragmasToBinds'. So GHC keeps an alias or a
 selector that nothing refers to, and it never inlines the tuple @ds@ into a
 selector.
