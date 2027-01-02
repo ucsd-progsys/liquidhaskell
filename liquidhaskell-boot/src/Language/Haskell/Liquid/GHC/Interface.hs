@@ -166,21 +166,21 @@ makeFamInstEnv famInsts =
 --------------------------------------------------------------------------------
 -- | Extract Specifications from GHC -------------------------------------------
 --------------------------------------------------------------------------------
-extractSpecComments :: HsParsedModule -> [(Maybe RealSrcLoc, String)]
+extractSpecComments :: HsParsedModule -> [Either Error (Maybe RealSrcLoc, String)]
 extractSpecComments = mapMaybe extractSpecComment . apiComments
 
 -- | 'extractSpecComment' pulls out the specification part from a full comment
 --   string, i.e. if the string is of the form:
 --   1. '{-@ S @-}' then it returns the substring 'S',
---   2. '{-@ ... -}' then it throws a malformed SPECIFICATION ERROR, and
+--   2. '{-@ ... -}' then it returns a malformed SPECIFICATION ERROR, and
 --   3. Otherwise it is just treated as a plain comment so we return Nothing.
 
-extractSpecComment :: Ghc.Located ApiComment -> Maybe (Maybe RealSrcLoc, String)
+extractSpecComment :: Ghc.Located ApiComment -> Maybe (Either Error (Maybe RealSrcLoc, String))
 extractSpecComment (Ghc.L sp (ApiBlockComment txt))
   | isPrefixOf "{-@" txt && isSuffixOf "@-}" txt          -- valid   specification
-  = Just (offsetPos, take (length txt - 6) $ drop 3 txt)
+  = Just $ Right (offsetPos, take (length txt - 6) $ drop 3 txt)
   | isPrefixOf "{-@" txt                                   -- invalid specification
-  = uError $ ErrParseAnn sp "A valid specification must have a closing '@-}'."
+  = Just $ Left $ ErrParseAnn sp "A valid specification must have a closing '@-}'."
   where
     offsetPos = offsetRealSrcLoc . realSrcSpanStart <$> srcSpanToRealSrcSpan sp
     offsetRealSrcLoc s =

@@ -592,8 +592,8 @@ executable errors
                     -- , BadPragma2
                     , AmbiguousInline
                     , AmbiguousReflect
-                    -- , BadAnnotation
-                    -- , BadAnnotation1
+                    , BadAnnotation
+                    , BadAnnotation1
                     , BadData0
                     , BadData1
                     , BadData2
@@ -673,7 +673,7 @@ executable errors
                     , ShadowFieldInline
                     , ShadowFieldReflect
                     , ShadowMeasure
-                    -- , ShadowMeasureVar
+                    , ShadowMeasureVar
                     , SplitSubtype
                     , T1140
                     , T1498A
