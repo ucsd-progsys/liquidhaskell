@@ -717,10 +717,13 @@ as an alias (2) or as a selector on a tuple (3).
 In each of these the type of @go@ has the parameters @off@ and @xs@, and the
 right hand side of @go@ does not start with lambdas for them. The termination
 checker takes as many variables from the lambdas at the start of a right hand
-side as the type has parameters. For these three it finds none. Local
-specifications are also attached to just one of @go@ and @go0@. So each of the
-three is rewritten, leaving one binder for each source binding, bound to what
-the source wrote.
+side as the type has parameters. For these three it finds none. See
+'Language.Haskell.Liquid.Constraint.Termination.collectArguments' and
+Note [Shape of normalized terms] in "Language.Haskell.Liquid.Transforms.ANF".
+
+A specification for a function in a @where@ or a @let@ is also attached to just
+one of @go@ and @go0@. So each of the three is rewritten, leaving one binder
+for each source binding, bound to what the source wrote.
 
 None of the rewrites changes what a source binding denotes. After the wrapper
 and tuple rewrites a function takes its type and dictionary parameters again
