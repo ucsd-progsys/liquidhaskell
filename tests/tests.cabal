@@ -2686,8 +2686,13 @@ executable terminate-pos
 
     other-modules:
                       Ackermann
+                    , AliasLet
+                    , AliasWhere
+                    , ArgSigsWhere
                     , AutoTerm
                     , Div
+                    , FunArgWhere
+                    , FunResultWhere
                     , Lexicographic
                     , List00
                     , List00_local
@@ -2699,6 +2704,18 @@ executable terminate-pos
                     , List04_local
                     , List05_local
                     , LocalTermExpr
+                    , PartialSigs1Of2Let
+                    , PartialSigs1Of2Top
+                    , PartialSigs1Of2Where
+                    , PartialSigs1Of3ClassWhere
+                    , PartialSigs1Of3PolyLet
+                    , PartialSigs1Of3PolyTop
+                    , PartialSigs1Of3PolyTopExported
+                    , PartialSigs1Of3PolyWhere
+                    , PartialSigs1Of3PolyWhereBothUsed
+                    , PartialSigs1Of3Top
+                    , PartialSigs1Of3Where
+                    , PartialSigs1Of66PolyWhere
                     , StructSecondArg
                     , Sum
                     , T1245
@@ -2706,6 +2723,10 @@ executable terminate-pos
                     , T1396_1
                     , T1403
                     , Term00
+                    , ViewPatternWhere
+                    , WildcardSigsClassWhere
+                    , WildcardSigsPolyWhere
+                    , WildcardSigsWhere
 
     build-depends:    base
                     , liquid-prelude
@@ -2725,9 +2746,14 @@ executable terminate-neg
       buildable:      False
 
     other-modules:
-                      AutoTerm
+                      AliasUsedOutsideWhere
+                    , AutoTerm
                     , Div
                     , Even
+                    , FunArgWhere
+                    , PartialSigs1Of2Let
+                    , PartialSigs1Of2Where
+                    , PartialSigs1Of3PolyWhere
                     , Qsloop
                     , Rename
                     , Sum

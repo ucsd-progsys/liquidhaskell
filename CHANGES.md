@@ -2,6 +2,14 @@
 
 ## Next
 
+- Fix panics in the termination check on functions that call each other when
+  only some of them have a complete type signature, or when one is defined as
+  another name for another, as in `more = go`, whether in a `where`, in a `let`
+  or at the top level. The messages were `Prelude.!!: index too large`,
+  `makeTermEnvs: no terminating expression` and `Termination expressions must
+  be provided for all mutually recursive binders`
+  [#2880](https://github.com/ucsd-progsys/liquidhaskell/issues/2880)
+  [#2881](https://github.com/ucsd-progsys/liquidhaskell/pull/2881)
 - Fix a stack overflow in the plugin on a parameterised data type that is
   recursive through a synonym of a synonym, like `data F a = Node a (Ts a)`
   with `type Ts a = Fs a` and `type Fs a = [F a]`. The variance computation

@@ -186,12 +186,31 @@ consCBSizedTys consBind γ xes
        let vs    = zipWith collectArgs' ts es
        is0      <- mapM makeDecrIndex (zip vars ts) >>= checkSameLens
        sameTys  <- checkEqTypes =<< mapM checkIndex (zip4 vars vs ts is0)
+       let hasIxs = and [ i < length v | (Just i, v) <- zip is0 vs ]
+
        -- The size function of a group is taken from the type of one decreasing
        -- parameter and applied to all of them, so a group whose parameters have
        -- different types has no metric to build. Drop it: building one anyway
        -- produces a refinement the solver cannot sort check, and the error from
        -- checkEqTypes never gets seen.
-       let is    = if sameTys then is0 else Nothing <$ is0
+       --
+       -- Likewise when some binder is eta-reduced. The index of the decreasing
+       -- parameter comes from the type of the binder and is used to pick out
+       -- a variable bound by a lambda. In
+       --
+       -- > go xs = ... more xs' ...
+       -- > more = go
+       --
+       -- the type of @more@ has one parameter, at index 0, and its right hand
+       -- side has no lambda. Then recType would index past the end of an empty
+       -- list. checkIndex has reported it with "No decreasing 0-th argument on
+       -- more". A binding like @more = go@ gets here when the rewrite that
+       -- removes such aliases in "Language.Haskell.Liquid.Transforms.Rewrite"
+       -- has left it alone, as it does at the top level and when other code
+       -- refers to @go@.
+       -- See tests/terminate/neg/AliasUsedOutsideWhere.hs.
+       let is = if sameTys && hasIxs then is0 else Nothing <$ is0
+
        let xeets = zipWith (\v i -> [((v,i), x) | x <- zip3 vars is $ map unTemplate ts]) vs is
        let rts   = (recType autoenv <$>) <$> xeets
        γ'       <- foldM extender γ (zip vars ts)

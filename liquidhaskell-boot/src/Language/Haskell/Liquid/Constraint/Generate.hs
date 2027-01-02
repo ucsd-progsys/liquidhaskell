@@ -391,11 +391,18 @@ consCB TerminationCheck γ (Rec xes)
        let xxes = mapMaybe (`lookup'` texprs) xs
        if null xxes
          then consCBSizedTys consBind γ xes
-         else check xxes <$> consCBWithExprs consBind γ xes
+         else check xxes $ consCBWithExprs consBind γ xes
     where
       xs = map fst xes
+
+      -- The bindings @xes@ are mutually recursive. If only some of them have
+      -- termination expressions, they are rejected here with a message that
+      -- says what is needed. 'consCBWithExprs' would panic on them too, with
+      -- "no terminating expression" for the first binder that lacks one.
+      check :: [a] -> CG CGEnv -> CG CGEnv
       check ys r | length ys == length xs = r
                  | otherwise              = panic (Just loc) msg
+
       msg        = "Termination expressions must be provided for all mutually recursive binders"
       loc        = getSrcSpan (head xs)
       lookup' k m = (k,) <$> M.lookup k m
