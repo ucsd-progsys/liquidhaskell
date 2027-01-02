@@ -707,12 +707,20 @@ have the same name and differ in their uniques.
 The parameter @off@ is an offset into the list. It plays no part in
 termination. The name is the one used in the tests listed below.
 
-The desugarer defines @go@ from @go0@ in one of three ways. Each way leaves the
-group with a member that is not a lambda, while its type is that of a function.
-The termination checker pairs the parameters in the type of a binder with the
-lambdas of its right hand side, and local specifications are attached to just
-one of @go@ and @go0@. So each of the three is rewritten, leaving one binder
-for each source binding, bound to what the source wrote.
+The desugarer defines @go@ from @go0@ in one of three ways, as a wrapper (1),
+as an alias (2) or as a selector on a tuple (3).
+
+> go = letrec go0 = \off xs -> ... in go0 -- (1)
+> go = go0 -- (2)
+> go = \@t -> case ds @t of (x, _) -> x -- (3)
+
+In each of these the type of @go@ has the parameters @off@ and @xs@, and the
+right hand side of @go@ does not start with lambdas for them. The termination
+checker takes as many variables from the lambdas at the start of a right hand
+side as the type has parameters. For these three it finds none. Local
+specifications are also attached to just one of @go@ and @go0@. So each of the
+three is rewritten, leaving one binder for each source binding, bound to what
+the source wrote.
 
 None of the rewrites changes what a source binding denotes. After the wrapper
 and tuple rewrites a function takes its type and dictionary parameters again
