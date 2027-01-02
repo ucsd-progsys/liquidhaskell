@@ -688,8 +688,9 @@ tupleSelector e
 
 {- Note [Bindings without a signature in recursive groups]
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-GHC infers the type of a binding without a type signature separately from the
-bindings with a signature that it is mutually recursive with. In
+GHC infers the type of a binding without a complete type signature separately
+from the bindings with a complete signature that it is mutually recursive with.
+A signature is complete when it has no wildcard. In
 
 > count = go 0
 >   where
