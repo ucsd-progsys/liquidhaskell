@@ -6,14 +6,8 @@
 --
 -- GHC desugars 'go' and 'twoBytes' to a tuple, as in
 -- tests/terminate/pos/PartialSigs1Of3PolyWhere.hs. Only 'go' is called from
--- outside the two, so there is one selector, and GHC inlines the tuple into it
---
--- > go = \@u ->
--- >   case letrec { go0 = ...; twoBytes0 = ... } in (go0, twoBytes0) of
--- >     (x, _) -> x
---
--- where @go0@ and @twoBytes0@ stand for the functions that the source
--- defines.
+-- outside the two. The plugin keeps the unused selector for 'twoBytes', in a
+-- @let@ of its own after the group.
 --
 -- This used to panic with "Termination expressions must be provided for all
 -- mutually recursive binders".
