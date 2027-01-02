@@ -731,6 +731,13 @@ at every recursive call, where GHC's form takes them once. That could repeat
 work if the rewritten bindings were run. They never are. LiquidHaskell
 verifies the rewritten bindings and GHC compiles the original ones.
 
+The Core shown here is what the plugin desugars, which can differ from the
+output of @ghc -ddump-ds@. Before desugaring, the plugin marks every binder
+from the source as exported and NOINLINE, in
+'Liquid.GHC.API.Extra.addNoInlinePragmasToBinds'. So GHC keeps an alias or a
+selector that nothing refers to, and it never inlines the tuple @ds@ into a
+selector.
+
 1. A wrapper, when one binding has no signature.
 
 > letrec
